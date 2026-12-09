@@ -1,12 +1,14 @@
 """对 Krita 自身硬编码样式的补丁。
 
-包含四部分，互不依赖：
+包含五部分，互不依赖：
 - ``patch_welcome_page``：欢迎页按钮 / 最近文件 / 社区链接
 - ``MenuFilter``：去掉 QMenu 黑边、修复内嵌控件文字，并让 KPageDialog
   在显示时继承当前应用调色板
 - ``inherit_app_palette``：把 QSS 用的同一份调色板套到配置对话框上
 - ``IndicatorStyle`` / ``ensure_indicator_style``：用 QProxyStyle 自绘
   checkbox / radio 的 M3 指示器（QSS 画不出勾号与圆点）
+- ``_BranchOverlay``：NodeView 的透明覆盖层，加粗图层树缩进引导线
+  （Krita 用 1px 硬编码画笔直绘，QSS / QProxyStyle 都够不到）
 
 本模块只消费 ``styles`` 产出的 token，不自己决定配色。
 """
@@ -22,11 +24,15 @@ from .qt_compat import (
     FRAMELESS_WINDOW_HINT,
     NO_BRUSH,
     NO_DROP_SHADOW_WINDOW_HINT,
+    NO_FOCUS,
     NO_PEN,
+    PAINT_EVENT,
     PIXEL_METRIC,
     POINTING_HAND,
     POLISH_EVENT,
     PRIMITIVE_ELEMENT,
+    RESIZE_EVENT,
+    RIGHT_TO_LEFT,
     ROUND_CAP,
     ROUND_JOIN,
     SHOW_EVENT,
@@ -34,9 +40,12 @@ from .qt_compat import (
     STATE_FLAG,
     STRONG_FOCUS,
     TEXT_BESIDE_ICON,
+    WA_NO_SYSTEM_BACKGROUND,
     WA_TRANSLUCENT_BACKGROUND,
+    WA_TRANSPARENT_FOR_MOUSE,
     QApplication,
     QCheckBox,
+    QColor,
     QDesktopServices,
     QDialog,
     QDoubleSpinBox,
@@ -45,13 +54,16 @@ from .qt_compat import (
     QListWidget,
     QMenu,
     QObject,
+    QPainter,
     QPainterPath,
     QPen,
+    QPoint,
     QPointF,
     QProxyStyle,
     QRadioButton,
     QRectF,
     QSize,
+    QStyleOptionButton,
     QToolButton,
     QUrl,
     QWidget,
@@ -370,13 +382,14 @@ def _layer_editor_padding():
 
 
 def patch_layer_editor(qwin, colors):
-    """让图层重命名编辑器和原图层名对齐。
+    """让图层重命名编辑器和原图层名对齐，并装上引导线覆盖层。
 
     Krita 的 NodeDelegate 会把编辑器铺满整个名称列（含缩略图），
     默认 QLineEdit 从最左边开始写字，于是和缩略图右侧的图层名错位；
     我们的全局 QSS 又让编辑器背景半透明，原文字会透出来变成“两层”。
     这里只给 NodeView 的 viewport 设一条局部样式：不透明背景 +
     左侧 padding，编辑器就盖住原文字并对齐到原图层名的位置。
+    同一个循环里确保每个 NodeView 都有引导线覆盖层。
     """
     padding = _layer_editor_padding()
     qss = f"""
@@ -395,6 +408,7 @@ def patch_layer_editor(qwin, colors):
             continue
         if view.styleSheet() != qss:
             view.setStyleSheet(qss)
+        _ensure_branch_overlay(view)
 
 
 def patch_angle_spinbox(qwin):
@@ -514,6 +528,16 @@ _SIZE_METRICS = (
     PIXEL_METRIC.PM_ExclusiveIndicatorWidth,
     PIXEL_METRIC.PM_ExclusiveIndicatorHeight,
 )
+
+# 图层树缩进引导线：2px、M3 outline。几何常量对应
+# KisNodeViewColorScheme::iconSize() == 16（横臂 / 竖臂各 8px）。
+_BRANCH_WIDTH = 2.0
+_BRANCH_ICON_SIZE = 16
+
+
+def _qround(value):
+    """Qt 的 qRound：0.5 向远离 0 的方向取整（Python round 是银行家舍入）。"""
+    return int(value + 0.5) if value >= 0 else int(value - 0.5)
 
 # 已安装的样式对象。Qt 换样式时会删除旧对象，用 sip.isdeleted 判断存活，
 # 避免重复包裹（带样式表时 app.style() 返回的是内部 QStyleSheetStyle 包装，
@@ -672,6 +696,183 @@ class IndicatorStyle(QProxyStyle):
         painter.restore()
 
 
+class NodeViewIndicatorStyle(IndicatorStyle):
+    """给 NodeView 行内勾选框补上「可用」状态，其余行为与基类一致。
+
+    Krita 的 ``NodeDelegate`` 用 ``PE_IndicatorCheckBox`` 自绘图层行，但它
+    新建的 ``QStyleOptionButton`` 只写了 ``State_On`` / ``State_Off``，
+    没有 ``State_Enabled``，基类于是按禁用色绘制，勾选态几乎看不见。
+    同时这次 ``drawPrimitive`` 没有传 widget，QSS 的
+    ``NodeView::indicator`` 规则也匹配不到，纯 QSS 无法修复。
+
+    只在「画笔设备是 NodeView 的 viewport，且 view 可用」时补上
+    ``State_Enabled``；普通 QCheckBox 与其他视图的勾选框仍原样走基类。
+    """
+
+    def drawPrimitive(self, element, option, painter, widget=None):
+        if (
+            element == PRIMITIVE_ELEMENT.PE_IndicatorCheckBox
+            and self._is_nodeview_row_check(painter, widget)
+        ):
+            option = QStyleOptionButton(option)
+            option.state = option.state | STATE_FLAG.State_Enabled
+        super().drawPrimitive(element, option, painter, widget)
+
+    @staticmethod
+    def _is_nodeview_row_check(painter, widget):
+        if widget is not None:
+            return False
+        device = painter.device()
+        if not isinstance(device, QWidget) or not device.isEnabled():
+            return False
+        view = device.parentWidget()
+        if view is None or not view.inherits("NodeView"):
+            return False
+        return view.viewport() is device
+
+
+# ---------------------------------------------------------------------------
+# 图层树缩进引导线：透明覆盖层
+# ---------------------------------------------------------------------------
+#
+# Krita 的 ``NodeDelegate::drawBranches`` 直接用 1px 画笔在 QPainter 上画
+# 引导线，不走 ``PE_IndicatorBranch``，QSS 也没有可用的 branch 规则；而
+# ``PE_PanelItemViewItem`` 会被 QStyleSheetStyle 吞掉，QProxyStyle 在真实
+# 主题下拿不到“branch 之后”的落笔点。所以这里用一个鼠标穿透的透明子控件
+# 盖在 viewport 上，在 viewport 每次重绘后再补一遍 2px 的 M3 ``OUTLINE``
+# 线。缩进、展开箭头、选中/悬浮和勾选交互都不经过这个控件。
+
+_branch_color = None
+
+
+def _paint_branch_guides(view, index, rect, painter):
+    """按 ``NodeDelegate::drawBranches`` 的几何画一层加粗引导线。
+
+    调用方负责设置画笔；这里只落笔，不碰箭头、缩略图或文字。
+    """
+    if index.column() != 0:
+        return
+    if view.layoutDirection() == RIGHT_TO_LEFT:
+        return
+
+    parent = index.parent()
+    if not parent.isValid():
+        return
+
+    indent = view.indentation()
+    if indent <= 0:
+        return
+
+    ancestors = []
+    current = parent
+    while current.isValid():
+        ancestors.append(current)
+        current = current.parent()
+
+    # branch 矩形不能越过 viewport 左边缘（正常情况恒成立）
+    if rect.left() - indent * len(ancestors) < 0:
+        return
+
+    branch_right = rect.left() - 1
+    base_x = branch_right + _qround(-indent * 0.5)
+    base_y = rect.top() + _qround(rect.height() * 0.5) + _BRANCH_ICON_SIZE // 4
+    arm = min(indent, _BRANCH_ICON_SIZE) // 2
+    tip_y = base_y - _BRANCH_ICON_SIZE // 2
+
+    # 当前行的「L」形连接线
+    painter.drawLine(base_x, base_y, base_x + arm, base_y)
+    painter.drawLine(base_x, base_y, base_x, tip_y)
+
+    # 祖先的竖线：仅当该祖先后面还有兄弟时才延续
+    model = index.model()
+    for level in range(1, len(ancestors)):
+        child = ancestors[level - 1]
+        if model.rowCount(ancestors[level]) > child.row() + 1:
+            x = base_x - indent * level
+            painter.drawLine(x, base_y, x, tip_y)
+
+
+class _BranchOverlayFilter(QObject):
+    """viewport 重绘后再刷新覆盖层，保证滚动 / 悬浮 / 展开时线不残留。"""
+
+    def __init__(self, overlay):
+        super().__init__(overlay)
+        self._overlay = overlay
+
+    def eventFilter(self, obj, event):
+        if sip.isdeleted(self._overlay):
+            return False
+        etype = event.type()
+        if etype in (PAINT_EVENT, RESIZE_EVENT):
+            # QWidget::scroll() 会连同子控件一起滚动，覆盖层必须每帧
+            # 重新钉回 viewport 原点，否则会跟着内容上下跑。
+            self._overlay.setGeometry(0, 0, obj.width(), obj.height())
+            self._overlay.update()
+        return False
+
+
+class _BranchOverlay(QWidget):
+    """NodeView viewport 上的透明引导线层（鼠标穿透、无焦点）。"""
+
+    OBJECT_NAME = "dmsBranchOverlay"
+
+    def __init__(self, view):
+        super().__init__(view.viewport())
+        self._view = view
+        self.setObjectName(self.OBJECT_NAME)
+        self.setAttribute(WA_TRANSPARENT_FOR_MOUSE, True)
+        self.setAttribute(WA_NO_SYSTEM_BACKGROUND, True)
+        self.setAutoFillBackground(False)
+        self.setFocusPolicy(NO_FOCUS)
+        self.setGeometry(view.viewport().rect())
+        self._filter = _BranchOverlayFilter(self)
+        view.viewport().installEventFilter(self._filter)
+        self.show()
+        self.lower()
+
+    def paintEvent(self, _event):
+        color = _branch_color
+        view = self._view
+        if color is None or view is None or sip.isdeleted(view):
+            return
+
+        painter = QPainter(self)
+        painter.setRenderHint(ANTIALIASING, True)
+        pen = QPen(color, _BRANCH_WIDTH)
+        pen.setCapStyle(ROUND_CAP)
+        pen.setJoinStyle(ROUND_JOIN)
+        painter.setPen(pen)
+
+        name_x = view.columnViewportPosition(0) + max(1, view.columnWidth(0) // 2)
+        y = 0
+        height = self.height()
+        while y < height:
+            index = view.indexAt(QPoint(name_x, y))
+            if not index.isValid():
+                break
+            rect = view.visualRect(index)
+            if rect.height() <= 0:
+                break
+            _paint_branch_guides(view, index, rect, painter)
+            next_y = rect.bottom() + 1
+            if next_y <= y:
+                break
+            y = next_y
+
+        painter.end()
+
+
+def _ensure_branch_overlay(view):
+    """每个 NodeView 只装一个覆盖层；主题刷新时顺便请求重绘。"""
+    overlay = getattr(view, "_dms_branch_overlay", None)
+    if overlay is None or sip.isdeleted(overlay):
+        overlay = _BranchOverlay(view)
+        view._dms_branch_overlay = overlay
+    else:
+        overlay.update()
+    return overlay
+
+
 def ensure_indicator_style(colors, app=None):
     """确保自绘指示器已生效（幂等）。
 
@@ -680,16 +881,18 @@ def ensure_indicator_style(colors, app=None):
     补丁时都检查一次：旧对象已被 Qt 销毁就重新包裹当前样式，否则只更新
     颜色。
     """
-    global _installed_style
+    global _installed_style, _branch_color
 
     app = app or QApplication.instance()
     if app is None or colors is None:
         return False
 
+    _branch_color = QColor(colors["OUTLINE"])
+
     if _installed_style is not None and not sip.isdeleted(_installed_style):
         _installed_style.set_theme(colors)
         return False
 
-    _installed_style = IndicatorStyle(app.style(), colors)
+    _installed_style = NodeViewIndicatorStyle(app.style(), colors)
     app.setStyle(_installed_style)
     return True

@@ -47,6 +47,7 @@ try:
         QRadioButton,
         QSizePolicy,
         QStyle,
+        QStyleOptionButton,
         QToolButton,
         QWidget,
     )
@@ -92,6 +93,7 @@ except ImportError:
         QRadioButton,
         QSizePolicy,
         QStyle,
+        QStyleOptionButton,
         QToolButton,
         QWidget,
     )
@@ -109,6 +111,8 @@ STANDARD_PATH = QStandardPaths.StandardLocation if IS_QT6 else QStandardPaths
 POLISH_EVENT = QEvent.Type.Polish if IS_QT6 else QEvent.Polish
 SHOW_EVENT = QEvent.Type.Show if IS_QT6 else QEvent.Show
 HIDE_EVENT = QEvent.Type.Hide if IS_QT6 else QEvent.Hide
+PAINT_EVENT = QEvent.Type.Paint if IS_QT6 else QEvent.Paint
+RESIZE_EVENT = QEvent.Type.Resize if IS_QT6 else QEvent.Resize
 
 WA_TRANSLUCENT_BACKGROUND = (
     Qt.WidgetAttribute.WA_TranslucentBackground
@@ -159,6 +163,7 @@ POINTING_HAND = (
 )
 STRONG_FOCUS = Qt.FocusPolicy.StrongFocus if IS_QT6 else Qt.StrongFocus
 NO_FOCUS = Qt.FocusPolicy.NoFocus if IS_QT6 else Qt.NoFocus
+RIGHT_TO_LEFT = Qt.LayoutDirection.RightToLeft if IS_QT6 else Qt.RightToLeft
 TEXT_BESIDE_ICON = (
     Qt.ToolButtonStyle.ToolButtonTextBesideIcon
     if IS_QT6

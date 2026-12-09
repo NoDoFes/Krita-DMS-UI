@@ -102,6 +102,11 @@ QTreeView::item, QListView::item, QListWidget::item {
 QTreeView::item:hover:!selected, QListView::item:hover:!selected, QListWidget::item:hover:!selected { background-color: {{HOVER_BG}}; color: {{TEXT}}; }
 QTreeView::item:selected, QListView::item:selected, QListWidget::item:selected { background-color: {{PRIMARY_CONTAINER}}; color: {{ON_PRIMARY_CONTAINER}}; }
 
+/* ====== 图层行：各列拼接成整行，不使用圆角 ====== */
+NodeView::item,
+NodeView::item:hover:!selected,
+NodeView::item:selected { border-radius: 0px; }
+
 /* ====== 表头 / 表格 ====== */
 QTableView, QTableWidget { background-color: {{BG}}; border: none; gridline-color: {{BORDER}}; }
 QHeaderView { background-color: {{BG}}; border: none; }
