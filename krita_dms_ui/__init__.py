@@ -9,7 +9,7 @@
 设置菜单在 ``settings_ui.py``，动画在 ``menu_animation.py``。
 """
 
-__version__ = "1.0.1"
+__version__ = "1.0.2"
 
 from krita import Extension, Krita
 
@@ -20,6 +20,7 @@ from .hacks import (
     patch_angle_spinbox,
     patch_layer_editor,
     patch_welcome_page,
+    patch_workspace_chooser,
 )
 from .icons import prepare_icons
 from .menu_animation import MenuAnimator
@@ -257,6 +258,7 @@ class DMSModernUIExtension(Extension):
         for win in Krita.instance().windows():
             qwin = win.qwindow()
             patch_welcome_page(qwin, colors)
+            patch_workspace_chooser(qwin, colors)
             patch_angle_spinbox(qwin)
             patch_layer_editor(qwin, colors)
             apply_menu_text_settings(qwin)

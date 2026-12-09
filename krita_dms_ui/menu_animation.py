@@ -4,6 +4,10 @@
 Material You 动效保持同一套节奏（曲线、时长、减少动态效果）；读不到时
 退回 KDE 的 ``AnimationDurationFactor``，再退回内置默认值。
 
+顶部 ``QMenuBar`` 的下拉菜单及其子菜单不做淡入淡出（见
+``_in_menubar_tree``）：这是最常用的一级导航，淡入会拖慢逐项浏览，
+而且菜单栏菜单本来就是「点击即展开、扫过即切换」的节奏。
+
 本模块不依赖 styles.py / hacks.py，可单独删除而不影响其他功能。
 """
 
@@ -26,6 +30,7 @@ from .qt_compat import (
     QGraphicsOpacityEffect,
     QLabel,
     QMenu,
+    QMenuBar,
     QObject,
     QPainter,
     QPoint,
@@ -219,6 +224,54 @@ def read_motion(dms_path=None, kde_path=None):
     )
 
 
+def _action_hosts(action):
+    """action 挂在哪些对象上。
+
+    Qt6 把 ``QAction::associatedWidgets()`` 改名为 ``associatedObjects()``，
+    PyQt5 只有旧名字；这里两个都试，取不到就当没有。
+    """
+    for name in ("associatedObjects", "associatedWidgets"):
+        getter = getattr(action, name, None)
+        if getter is not None:
+            try:
+                return getter()
+            except RuntimeError:
+                return ()
+    return ()
+
+
+def _in_menubar_tree(menu):
+    """菜单是否属于某个 ``QMenuBar`` 的下拉树（含所有子菜单）。
+
+    判断都不依赖 Krita 的具体父子关系：
+
+    1. 子菜单的 parent 是上一级 ``QMenu``（``QMenu::addMenu`` 就是这样），
+       所以沿父链往上找，任意一级 ``QMenu`` 命中即算命中；
+    2. 命中条件二选一：它的父控件就是 ``QMenuBar``，或它的
+       ``menuAction()`` 注册在某个 ``QMenuBar`` 上（``addMenu(QMenu *)``
+       这种不重新挂父级的写法靠这一条兜住）。
+
+    右键菜单、工具栏按钮弹出的菜单、``QComboBox`` 列表的父级都不是
+    ``QMenuBar``，因此不会被误伤。
+    """
+    current = menu
+    while current is not None:
+        if isinstance(current, QMenu):
+            try:
+                if isinstance(current.parentWidget(), QMenuBar):
+                    return True
+                action = current.menuAction()
+                if action is not None and any(
+                    isinstance(host, QMenuBar) for host in _action_hosts(action)
+                ):
+                    return True
+            except RuntimeError:
+                # 控件 / action 已在 Qt 侧销毁，按普通菜单处理
+                return False
+        current = current.parentWidget()
+    return False
+
+
 class _MenuFadeOverlay(QWidget):
     """菜单隐藏后，用最后一帧截图在主窗口里淡出。
 
@@ -369,11 +422,26 @@ class MenuAnimator(QObject):
         if not self._enabled or not motion.enabled or motion.popup_duration <= 0:
             return None
 
+        # 顶部菜单栏的下拉树不做淡入：保留「点开即显示」的响应
+        if _in_menubar_tree(menu):
+            self._reset_opacity(menu)
+            return None
+
         # 子菜单出现频率高，用 effects 的短时长；顶层 / 右键菜单用 popup 时长
         duration = motion.popup_duration
         if isinstance(menu.parentWidget(), QMenu):
             duration = min(duration, motion.effects_duration or duration)
         return duration, motion.effects_curve
+
+    def _reset_opacity(self, menu):
+        """已被淡入过的菜单再次弹出时，确保不残留上一次的半透明。"""
+        effect = self._effects.get(menu)
+        if effect is None:
+            return
+        try:
+            effect.setOpacity(1.0)
+        except RuntimeError:
+            self._effects.pop(menu, None)
 
     def _queue_menu_in(self, menu):
         """aboutToShow 只负责把透明度置零，动画等 Show 再启动。"""
@@ -407,6 +475,9 @@ class MenuAnimator(QObject):
         """菜单隐藏后做淡出；用截图覆盖层是因为 QMenu 已经先被取消映射。"""
         motion = self._motion
         if not self._enabled or not motion.enabled:
+            return
+        # 顶部菜单栏的下拉树没有淡入，也不应该补一层淡出残影
+        if _in_menubar_tree(menu):
             return
         if menu in self._fade_outs:
             return
