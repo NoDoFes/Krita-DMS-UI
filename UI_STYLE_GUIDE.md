@@ -1,0 +1,36 @@
+# UI 样式地图
+
+这份地图区分 **DMS UI 覆盖的外观** 与 **仍由 Krita/Qt 原生控制的内容和行为**，方便定位后续修改点。它不是“所有控件都已重绘”的承诺：Krita 自绘的控件通常只能局部修补。
+
+## 按区域查找
+
+| 区域 | DMS UI 样式 | 仍由 Krita/Qt 原生控制 |
+| --- | --- | --- |
+| 菜单栏、工具栏、菜单、提示气泡、Dock/标签页、按钮 | 全局 M3 QSS：语义色、圆角、悬停/选中状态层；菜单使用独立的 surface 和菜单项间距。见 [`MODERN_QSS`](krita_dms_ui/styles.py:16)。 | 菜单动作、快捷键、排列和打开/关闭行为。 |
+| 普通列表/树/配置页列表 | `QTreeView`、`QListView`、`QListWidget` 的通用背景、行圆角与选中/悬停颜色；配置对话框打开时继承应用调色板，左侧列表另有紧凑间距。见 [`styles.py`](krita_dms_ui/styles.py:94) 与 [`MenuFilter`](krita_dms_ui/hacks.py:834)。 | 列表数据、排序、展开/折叠和大多数原生 delegate。图层 `NodeView` 的行角保持方角；活动图层的字重仍由 Krita 原生模型控制。 |
+| 输入框与普通下拉框 | 全局控件 QSS 管理底色、边框、焦点和弹出列表；语义色由当前 `QPalette` 转成 token。见 [`styles.py`](krita_dms_ui/styles.py:144) 与 [`get_theme_colors()`](krita_dms_ui/styles.py:335)。 | 下拉选项、编辑逻辑及未单独修补的控件绘制。 |
+| 混合模式弹窗（图层面板、工具栏、图层属性与图层样式） | 只对 `KisCompositeOpComboBox` 弹窗局部套 M3 面板、列表行与分类标题；view、viewport 和绘制选项都会归一为常规字重。面板最多显示 14 项。入口见 [`MenuFilter`](krita_dms_ui/hacks.py:834)，绘制见 [`_CompositeCategoryDelegate`](krita_dms_ui/hacks.py:695)。 | 模式名称、收藏勾选、警告图标、禁用状态、分类折叠和键盘/鼠标选择仍交给 Krita 的 model 与原 delegate；wrapper 只接管分类标题和字重。 |
+| 图层样式效果列表 / 样式库列表 | 通过通用列表、下拉框和勾选控件规则获得 M3 外观；没有替换它们的模型或业务逻辑。 | 效果种类、样式数据、复选状态及对话框布局。 |
+| 欢迎页 | 最近文件、社区链接和开始创作按钮使用局部 M3 行/卡片样式。见 [`patch_welcome_page()`](krita_dms_ui/hacks.py:201)。 | 链接文字、URL 和图标仍从 Krita 控件读取；整行按钮由插件创建并接管点击。原控件只隐藏保留，以便 Krita 更新图标和翻译。 |
+| 工作区选择弹窗 | 局部 M3 圆角面板和列表状态层，避免影响其他 `KisPopupButtonFrame`。见 [`_style_workspace_chooser()`](krita_dms_ui/hacks.py:537)。 | 工作区名称、资源数据、按钮及选择/保存逻辑。 |
+| 图层重命名 / 画布角度框 | 重命名框局部调整底色、描边和文字内边距，并给树分支加引导线覆盖层；角度框只收紧 padding，SpinBox 箭头由 SVG 按主题着色。见 [`patch_layer_editor()`](krita_dms_ui/hacks.py:589)、[`patch_angle_spinbox()`](krita_dms_ui/hacks.py:619)、[`styles.py`](krita_dms_ui/styles.py:205) 和 [`icons.py`](krita_dms_ui/icons.py:23)。 | 图层行内容、选择模型、角度值和编辑行为仍由 Krita 控制。 |
+| 复选框、单选框 | `IndicatorStyle` 自绘 M3 指示器；文字与间距仍由全局 QSS 管理。见 [`IndicatorStyle`](krita_dms_ui/hacks.py:1004)。 | 勾选状态、信号和表单逻辑。 |
+| 滚动条与弹出动画 | 滚动条使用全局 QSS；菜单、ComboBox 弹窗和 tooltip 的淡入由 [`MenuAnimator`](krita_dms_ui/menu_animation.py:296) 管理。 | 滚动内容和弹窗交互；动画受 DMS 动效设置约束。 |
+
+## 有意保留的原生区域
+
+- 画布、绘画工具行为、面板内容和 Krita 的模型数据不由本插件重做。
+- 图层面板的活动图层字重由 Krita 原生模型提供，用于区分当前活动层；混合模式弹窗的常规字重补丁不会覆盖它。
+- 画笔预设等复用 `KisCategorizedListView` 的界面不会套用混合模式专用 delegate；专用补丁按宿主 `KisCompositeOpComboBox` 限定范围。
+- 对于 Krita 自己绘制、QSS 无法触达的控件，只在有明确需求时做局部补丁；例如工作区列表和混合模式分类标题。
+
+## 修改约定
+
+1. 标准 Qt 控件优先改 [`MODERN_QSS`](krita_dms_ui/styles.py:16)，用 [`get_theme_colors()`](krita_dms_ui/styles.py:335) 提供的语义 token，不在 QSS 中写死颜色。
+2. 只有 QSS 无法控制的 Krita 自绘部分才在 [`hacks.py`](krita_dms_ui/hacks.py:1) 增加局部补丁；按宿主控件或 object name 收窄范围，并保留原 delegate 负责的内容与交互。
+3. 如果新增局部覆盖、或某区域刻意保留原生外观，请同步更新上表，写清楚“改了什么”和“仍由谁控制”。
+
+### 字体与字重
+
+- 混合模式弹窗在显示时显式归一 view 与 viewport 的字体；wrapper delegate 会复制 `QStyleOptionViewItem`、归一字重并更新 `fontMetrics` 后再调用 Krita 原 delegate。条目绘制使用 option 的字体，`QAbstractItemView::item { font-weight: ... }` 不能可靠覆盖它。
+- 图层 `NodeView` 的活动图层字重是 Krita 原生状态提示，不属于混合模式弹窗的样式覆盖。

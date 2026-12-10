@@ -2,8 +2,8 @@
 
 包含五部分，互不依赖：
 - ``patch_welcome_page``：欢迎页按钮 / 最近文件 / 社区链接
-- ``MenuFilter``：去掉 QMenu 黑边、修复内嵌控件文字，并让 KPageDialog
-  在显示时继承当前应用调色板
+- ``MenuFilter``：去掉 QMenu 黑边、修复内嵌控件文字、统一混合模式选择弹窗，
+  并让 KPageDialog 在显示时继承当前应用调色板
 - ``inherit_app_palette``：把 QSS 用的同一份调色板套到配置对话框上
 - ``IndicatorStyle`` / ``ensure_indicator_style``：用 QProxyStyle 自绘
   checkbox / radio 的 M3 指示器（QSS 画不出勾号与圆点）
@@ -54,6 +54,7 @@ from .qt_compat import (
     QDesktopServices,
     QDialog,
     QDoubleSpinBox,
+    QFontMetrics,
     QLabel,
     QListView,
     QListWidget,
@@ -70,6 +71,7 @@ from .qt_compat import (
     QSize,
     QStyledItemDelegate,
     QStyleOptionButton,
+    QStyleOptionViewItem,
     QToolButton,
     QUrl,
     QWidget,
@@ -636,21 +638,219 @@ def patch_angle_spinbox(qwin):
         spin.setStyleSheet(sheet if sheet else "QDoubleSpinBox{}")
 
 
-class MenuFilter(QObject):
-    """全局事件过滤器：去黑边 + 修复内嵌菜单文字 + 配置对话框调色板。
+_COMPOSITE_HEADER_ROLE = int(getattr(ITEM_USER_ROLE, "value", ITEM_USER_ROLE)) + 1
+_COMPOSITE_EXPANDED_ROLE = _COMPOSITE_HEADER_ROLE + 1
+_COMPOSITE_POPUP_NAME = "dmsCompositePopup"
+_COMPOSITE_ROW_RADIUS = 6
+_COMPOSITE_ROW_MARGIN = 2
+_COMPOSITE_MAX_VISIBLE_ITEMS = 14
+_COMPOSITE_HEADER_HEIGHT = 28
+_composite_delegates = {}
 
-    只关心两类低频事件：``QMenu`` 的 Polish，以及 ``KPageDialog`` 的 Show。
-    其余事件只做一次整数比较就返回。
+
+def _composite_popup_qss(colors):
+    """混合模式弹窗外壳：圆角 surface，保留 Qt 自己的弹出行为。"""
+    return f"""
+        #{_COMPOSITE_POPUP_NAME} {{
+            background-color: {colors['SURFACE_CONTAINER_HIGH']};
+            border: 1px solid {colors['BORDER']};
+            border-radius: 12px;
+        }}
     """
 
-    def __init__(self, app=None):
+
+def _composite_view_qss(colors):
+    """混合模式列表：统一所有 ComboBox 宿主的行高与交互色。"""
+    return f"""
+        QAbstractItemView {{
+            background-color: transparent;
+            border: none;
+            outline: none;
+            padding: 4px;
+            selection-background-color: {colors['PRIMARY_CONTAINER']};
+            selection-color: {colors['ON_PRIMARY_CONTAINER']};
+            color: {colors['TEXT']};
+        }}
+        QAbstractItemView::item {{
+            background-color: transparent;
+            border-radius: {_COMPOSITE_ROW_RADIUS}px;
+            padding: 4px 8px;
+            margin: 1px 2px;
+            color: {colors['TEXT']};
+        }}
+        QAbstractItemView::item:hover:!selected {{
+            background-color: {colors['HOVER_BG']};
+        }}
+        QAbstractItemView::item:selected {{
+            background-color: {colors['PRIMARY_CONTAINER']};
+            color: {colors['ON_PRIMARY_CONTAINER']};
+        }}
+        QAbstractItemView::item:disabled {{
+            color: {colors['TEXT_DISABLED']};
+            background-color: transparent;
+        }}
+    """
+
+
+class _CompositeCategoryDelegate(QStyledItemDelegate):
+    """只重绘混合模式分类标题，普通选项仍由 Krita 的 delegate 绘制。"""
+
+    def __init__(self, parent, base_delegate, colors_provider):
+        super().__init__(parent)
+        self._base_delegate = base_delegate
+        self._colors_provider = colors_provider
+
+    def paint(self, painter, option, index):
+        if not bool(index.data(_COMPOSITE_HEADER_ROLE)):
+            normal_option = QStyleOptionViewItem(option)
+            font = normal_option.font
+            font.setBold(False)
+            normal_option.font = font
+            normal_option.fontMetrics = QFontMetrics(font)
+
+            base = self._base_delegate
+            if base is not None and not sip.isdeleted(base):
+                base.paint(painter, normal_option, index)
+            else:
+                super().paint(painter, normal_option, index)
+            return
+
+        colors = self._colors_provider()
+        if colors is None:
+            super().paint(painter, option, index)
+            return
+
+        rect = option.rect
+        selected = bool(option.state & STATE_FLAG.State_Selected)
+        hovered = (
+            not selected
+            and bool(option.state & STATE_FLAG.State_MouseOver)
+            and bool(option.state & STATE_FLAG.State_Enabled)
+        )
+        enabled = bool(option.state & STATE_FLAG.State_Enabled)
+
+        painter.save()
+        painter.setRenderHint(ANTIALIASING, True)
+        painter.fillRect(rect, QColor(colors["SURFACE_CONTAINER_HIGH"]))
+
+        if selected or hovered:
+            painter.setPen(NO_PEN)
+            fill = (
+                QColor(colors["PRIMARY_CONTAINER"])
+                if selected
+                else QColor(colors["HOVER_BG"])
+            )
+            painter.setBrush(fill)
+            row = QRectF(rect).adjusted(
+                _COMPOSITE_ROW_MARGIN,
+                _COMPOSITE_ROW_MARGIN,
+                -_COMPOSITE_ROW_MARGIN,
+                -_COMPOSITE_ROW_MARGIN,
+            )
+            painter.drawRoundedRect(
+                row, _COMPOSITE_ROW_RADIUS, _COMPOSITE_ROW_RADIUS
+            )
+
+        if selected:
+            text_color = QColor(colors["ON_PRIMARY_CONTAINER"])
+        elif enabled:
+            text_color = QColor(colors["ON_SURFACE_VARIANT"])
+        else:
+            text_color = QColor(colors["TEXT_DISABLED"])
+
+        painter.setPen(text_color)
+        font = option.font
+        font.setBold(False)
+        painter.setFont(font)
+        text_rect = QRectF(rect).adjusted(22, 0, -8, 0)
+        painter.drawText(
+            text_rect,
+            int(ALIGN_LEFT) | int(ALIGN_VCENTER),
+            str(index.data() or ""),
+        )
+
+        center_x = rect.left() + 12
+        center_y = rect.center().y()
+        arrow = QPainterPath()
+        if bool(index.data(_COMPOSITE_EXPANDED_ROLE)):
+            arrow.moveTo(center_x - 4, center_y - 2)
+            arrow.lineTo(center_x, center_y + 2)
+            arrow.lineTo(center_x + 4, center_y - 2)
+        else:
+            arrow.moveTo(center_x - 2, center_y - 4)
+            arrow.lineTo(center_x + 2, center_y)
+            arrow.lineTo(center_x - 2, center_y + 4)
+        painter.setPen(QPen(text_color, 1.6))
+        painter.setBrush(NO_BRUSH)
+        painter.drawPath(arrow)
+        painter.restore()
+
+    def sizeHint(self, option, index):
+        if bool(index.data(_COMPOSITE_HEADER_ROLE)):
+            return QSize(-1, _COMPOSITE_HEADER_HEIGHT)
+        base = self._base_delegate
+        if base is not None and not sip.isdeleted(base):
+            return base.sizeHint(option, index)
+        return super().sizeHint(option, index)
+
+
+def _ensure_composite_delegate(view, colors_provider):
+    key = _object_key(view)
+    current = view.itemDelegate()
+    existing = _composite_delegates.get(key)
+    if (
+        existing is not None
+        and not sip.isdeleted(existing)
+        and current is not None
+        and not sip.isdeleted(current)
+        and _object_key(current) == _object_key(existing)
+    ):
+        return
+
+    if existing is not None and not sip.isdeleted(existing):
+        existing.deleteLater()
+
+    delegate = _CompositeCategoryDelegate(view, current, colors_provider)
+    _composite_delegates[key] = delegate
+    view.setItemDelegate(delegate)
+    view.setMouseTracking(True)
+    view.viewport().setMouseTracking(True)
+    if not view.property("dms_composite_delegate_cleanup"):
+        view.setProperty("dms_composite_delegate_cleanup", True)
+        view.destroyed.connect(
+            lambda _=None, object_key=key: _composite_delegates.pop(
+                object_key, None
+            )
+        )
+
+
+def _set_regular_font(widget):
+    font = widget.font()
+    font.setBold(False)
+    if font != widget.font():
+        widget.setFont(font)
+
+
+class MenuFilter(QObject):
+    """全局事件过滤器：菜单、混合模式弹窗与配置对话框的 M3 修补。
+
+    只处理低频的 Polish / Show 事件；混合模式弹窗通过宿主类名限定范围，
+    不影响笔刷预设列表等复用分类视图的界面。
+    """
+
+    def __init__(self, app=None, colors_provider=None):
         super().__init__(app)
         self.app = app
+        self.colors_provider = colors_provider
         self._palette_key = None
         self._window_text = None
 
     def eventFilter(self, obj, event):
         etype = event.type()
+
+        if etype in (POLISH_EVENT, SHOW_EVENT):
+            if obj.metaObject().className() == "QComboBoxPrivateContainer":
+                self._style_composite_popup(obj)
 
         if etype == SHOW_EVENT:
             if isinstance(obj, QDialog):
@@ -663,6 +863,46 @@ class MenuFilter(QObject):
         self._fix_window_chrome(obj)
         self._restore_embedded_text(obj)
         return False
+
+    def _style_composite_popup(self, popup):
+        if self.colors_provider is None:
+            return
+
+        combo = popup.parentWidget()
+        while combo is not None:
+            # 图层样式变体未声明 Q_OBJECT；inherits 会命中这个带元对象的基类。
+            if combo.inherits("KisCompositeOpComboBox"):
+                break
+            combo = combo.parentWidget()
+        if combo is None:
+            return
+
+        colors = self.colors_provider()
+        if colors is None:
+            return
+
+        if combo.maxVisibleItems() > _COMPOSITE_MAX_VISIBLE_ITEMS:
+            combo.setMaxVisibleItems(_COMPOSITE_MAX_VISIBLE_ITEMS)
+
+        if popup.objectName() != _COMPOSITE_POPUP_NAME:
+            popup.setObjectName(_COMPOSITE_POPUP_NAME)
+        if popup.frameStyle() != NO_FRAME:
+            popup.setFrameStyle(NO_FRAME)
+        if not popup.testAttribute(WA_TRANSLUCENT_BACKGROUND):
+            popup.setAttribute(WA_TRANSLUCENT_BACKGROUND, True)
+        if not popup.testAttribute(WA_STYLED_BACKGROUND):
+            popup.setAttribute(WA_STYLED_BACKGROUND, True)
+        _restyle(popup, _composite_popup_qss(colors))
+
+        for view in popup.findChildren(QWidget):
+            if not view.inherits("KisCategorizedListView"):
+                continue
+            _restyle(view, _composite_view_qss(colors))
+            _ensure_composite_delegate(view, self.colors_provider)
+            _set_regular_font(view)
+            _set_regular_font(view.viewport())
+            view.viewport().update()
+            break
 
     # ---- 去黑边 --------------------------------------------------------
 

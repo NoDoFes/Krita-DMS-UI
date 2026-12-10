@@ -85,7 +85,7 @@ class DMSModernUIExtension(Extension):
     def _install_menu_filter(self):
         if self.menu_filter is not None or self.app is None:
             return
-        self.menu_filter = MenuFilter(self.app)
+        self.menu_filter = MenuFilter(self.app, self.theme_colors)
         self.app.installEventFilter(self.menu_filter)
 
     def _install_menu_animator(self):

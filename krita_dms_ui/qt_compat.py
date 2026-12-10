@@ -27,6 +27,7 @@ try:
     from PyQt6.QtGui import (
         QColor,
         QDesktopServices,
+        QFontMetrics,
         QPainter,
         QPainterPath,
         QPalette,
@@ -50,6 +51,7 @@ try:
         QStyle,
         QStyledItemDelegate,
         QStyleOptionButton,
+        QStyleOptionViewItem,
         QToolButton,
         QWidget,
     )
@@ -75,6 +77,7 @@ except ImportError:
     from PyQt5.QtGui import (
         QColor,
         QDesktopServices,
+        QFontMetrics,
         QPainter,
         QPainterPath,
         QPalette,
@@ -98,6 +101,7 @@ except ImportError:
         QStyle,
         QStyledItemDelegate,
         QStyleOptionButton,
+        QStyleOptionViewItem,
         QToolButton,
         QWidget,
     )

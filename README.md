@@ -54,6 +54,10 @@ Krita-DMS-UI / DMS Modern UI（本项目）
 - 欢迎页整理，SpinBox 箭头换成 SVG 图标。
 - `DMS UI` 菜单：菜单显隐、隐藏快捷键提示、动画开关。
 
+## UI 样式地图
+
+各界面哪些由 DMS UI 覆盖、哪些保留 Krita/Qt 原生绘制与行为，见 [UI_STYLE_GUIDE.md](UI_STYLE_GUIDE.md)。
+
 ## 安装
 
 把 `krita_dms_ui/` 和 `krita_dms_ui.desktop` 放进 Krita 的 `pykrita/` 目录：
