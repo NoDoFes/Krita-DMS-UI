@@ -678,8 +678,10 @@ def _composite_view_qss(colors):
             margin: 1px 2px;
             color: {colors['TEXT']};
         }}
-        QAbstractItemView::item:hover:!selected {{
-            background-color: {colors['HOVER_BG']};
+        QAbstractItemView::item:hover:!selected,
+        QAbstractItemView::item:selected:hover {{
+            background-color: {colors['ACTIVE_BG']};
+            color: {colors['TEXT']};
         }}
         QAbstractItemView::item:selected {{
             background-color: {colors['PRIMARY_CONTAINER']};
@@ -707,6 +709,12 @@ class _CompositeCategoryDelegate(QStyledItemDelegate):
             font.setBold(False)
             normal_option.font = font
             normal_option.fontMetrics = QFontMetrics(font)
+            if (
+                normal_option.state & STATE_FLAG.State_MouseOver
+                and normal_option.state & STATE_FLAG.State_Enabled
+            ):
+                # Hover 使用中性状态层，即使该行也是当前选中项。
+                normal_option.state &= ~STATE_FLAG.State_Selected
 
             base = self._base_delegate
             if base is not None and not sip.isdeleted(base):
@@ -723,8 +731,7 @@ class _CompositeCategoryDelegate(QStyledItemDelegate):
         rect = option.rect
         selected = bool(option.state & STATE_FLAG.State_Selected)
         hovered = (
-            not selected
-            and bool(option.state & STATE_FLAG.State_MouseOver)
+            bool(option.state & STATE_FLAG.State_MouseOver)
             and bool(option.state & STATE_FLAG.State_Enabled)
         )
         enabled = bool(option.state & STATE_FLAG.State_Enabled)
@@ -736,9 +743,9 @@ class _CompositeCategoryDelegate(QStyledItemDelegate):
         if selected or hovered:
             painter.setPen(NO_PEN)
             fill = (
-                QColor(colors["PRIMARY_CONTAINER"])
-                if selected
-                else QColor(colors["HOVER_BG"])
+                QColor(colors["ACTIVE_BG"])
+                if hovered
+                else QColor(colors["PRIMARY_CONTAINER"])
             )
             painter.setBrush(fill)
             row = QRectF(rect).adjusted(
@@ -751,7 +758,9 @@ class _CompositeCategoryDelegate(QStyledItemDelegate):
                 row, _COMPOSITE_ROW_RADIUS, _COMPOSITE_ROW_RADIUS
             )
 
-        if selected:
+        if hovered:
+            text_color = QColor(colors["TEXT"])
+        elif selected:
             text_color = QColor(colors["ON_PRIMARY_CONTAINER"])
         elif enabled:
             text_color = QColor(colors["ON_SURFACE_VARIANT"])
