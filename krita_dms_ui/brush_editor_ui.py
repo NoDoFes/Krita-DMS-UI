@@ -1,11 +1,11 @@
 """笔刷编辑器左侧选项列表的轻量视觉补丁。
 
 Krita 的 ``KisCategorizedItemDelegate`` 会把锁图标画在行右侧，但只设置
-``AlignRight``，没有垂直居中，图标贴着行底、看起来像超出了行。这里只
-包一层代理：保留原生绘制、行高、复选框和点击逻辑，画完后把右侧锁图标
-区域清掉，再按行中心重新画一次。
+``AlignRight``，没有垂直居中，图标贴着行底、看起来像超出了行。这里包
+一层代理：整行仍由原生代理绘制，行高、文字、复选框、分类标题和点击
+逻辑都不变；画完后只把右侧锁图标区域清掉，再按行中心重新画一次。
 
-分类标题和右侧传感器列表不经过这里。
+右侧传感器列表不经过这里。
 """
 
 from .qt_compat import (
@@ -24,7 +24,6 @@ from .qt_compat import (
     QStyledItemDelegate,
 )
 
-_HEADER_ROLE = ITEM_USER_ROLE + 1
 _LOCKED_ROLE = ITEM_USER_ROLE + 3
 _LOCKABLE_ROLE = ITEM_USER_ROLE + 4
 _SELECTED = STATE_FLAG.State_Selected
@@ -56,7 +55,7 @@ class LockAlignDelegate(QStyledItemDelegate):
 
     def paint(self, painter, option, index):
         self._base.paint(painter, option, index)
-        if index.data(_HEADER_ROLE) or not index.data(_LOCKABLE_ROLE):
+        if not index.data(_LOCKABLE_ROLE):
             return
         try:
             self._paint_lock(painter, option, index)

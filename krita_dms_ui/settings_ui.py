@@ -13,6 +13,14 @@ SETTINGS_GROUP = "DMS_UI"
 SETTING_HIDE_SHORTCUTS = "hide_menu_shortcuts"
 SETTING_MENU_ANIMATION = "menu_animation"
 SETTING_TOOLBOX_HIDDEN = "toolbox_hidden_tools"
+SETTING_TOOLBOX_WIDTH = "toolbox_width"
+SETTING_TOOLBOX_ICON_SIZE = "toolbox_icon_size"
+SETTING_TOOLBOX_PRESET_APPLIED = "toolbox_preset_applied"
+
+DEFAULT_TOOLBOX_WIDTH = 80
+DEFAULT_TOOLBOX_ICON_SIZE = 22
+# Krita 右键菜单实际提供的尺寸；只允许这些值，才能安全触发布局重排。
+TOOLBOX_ICON_SIZES = (12, 14, 16, 22, 32, 48, 64)
 
 MENU_NAMES = (
     "文件", "编辑", "视图", "图像", "图层", "选择",
@@ -38,6 +46,34 @@ def write_bool_setting(key, value):
     Krita.instance().writeSetting(
         SETTINGS_GROUP, key, "true" if value else "false"
     )
+
+
+def read_int_setting(key, default):
+    raw = Krita.instance().readSetting(SETTINGS_GROUP, key, str(default))
+    try:
+        return int(str(raw))
+    except (TypeError, ValueError):
+        return default
+
+
+def write_int_setting(key, value):
+    Krita.instance().writeSetting(SETTINGS_GROUP, key, str(int(value)))
+
+
+def nearest_icon_size(value, default=DEFAULT_TOOLBOX_ICON_SIZE):
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return default
+    return min(TOOLBOX_ICON_SIZES, key=lambda size: abs(size - value))
+
+
+def read_krita_icon_size(default=DEFAULT_TOOLBOX_ICON_SIZE):
+    """Krita 自身保存的 Toolbox 图标尺寸；首次运行不要覆盖用户旧设置。"""
+    raw = Krita.instance().readSetting(
+        "KoToolBox", "iconSize", str(default)
+    )
+    return nearest_icon_size(raw, default)
 
 
 # ---- 工具箱工具 --------------------------------------------------------

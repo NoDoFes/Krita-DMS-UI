@@ -10,7 +10,7 @@
 菜单动画在 ``menu_animation.py``，缩放浮层/数字动画在 ``zoom_animator.py``。
 """
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 
 from krita import Extension, Krita
 
@@ -31,16 +31,29 @@ from .icons import prepare_icons
 from .menu_animation import MenuAnimator
 from .qt_compat import COLOR_GROUP, COLOR_ROLE, QApplication, QColor, QTimer, sip
 from .settings_ui import (
+    DEFAULT_TOOLBOX_WIDTH,
     SETTING_MENU_ANIMATION,
+    SETTING_TOOLBOX_ICON_SIZE,
+    SETTING_TOOLBOX_PRESET_APPLIED,
+    SETTING_TOOLBOX_WIDTH,
     apply_menu_text_settings,
     apply_menu_visibility_settings,
     read_bool_setting,
     read_hidden_tools,
+    read_int_setting,
+    read_krita_icon_size,
     setup_ui_settings,
+    write_bool_setting,
+    write_hidden_tools,
 )
 from .styles import build_qss, get_theme_colors
 from .theme_watcher import ThemeWatcher
-from .toolbox_tools import ToolboxToolController
+from .toolbox_tools import (
+    ToolboxToolController,
+    basic_sketch_hidden,
+    find_toolbox,
+    iter_tool_buttons,
+)
 from .brush_editor_ui import BrushEditorUiFilter
 from .zoom_animator import ZoomUiFilter
 
@@ -156,9 +169,35 @@ class DMSModernUIExtension(Extension):
         else:
             windows = [window.qwindow() for window in Krita.instance().windows()]
 
-        hidden = read_hidden_tools()
+        width = read_int_setting(SETTING_TOOLBOX_WIDTH, DEFAULT_TOOLBOX_WIDTH)
+        icon_size = read_int_setting(
+            SETTING_TOOLBOX_ICON_SIZE, read_krita_icon_size()
+        )
+        # Krita 只在启动时读取这个值；先写好，重启后图标大小才变化。
+        current_icon = Krita.instance().readSetting(
+            "KoToolBox", "iconSize", ""
+        )
+        if str(current_icon) != str(icon_size):
+            Krita.instance().writeSetting(
+                "KoToolBox", "iconSize", str(icon_size)
+            )
+
         for window in windows:
-            self._toolbox_controller(window).set_hidden(hidden)
+            toolbox = find_toolbox(window)
+            if toolbox is not None:
+                self._ensure_default_toolbox_preset(toolbox)
+            controller = self._toolbox_controller(window)
+            controller.set_hidden(read_hidden_tools())
+            controller.set_layout(width, icon_size)
+
+    def _ensure_default_toolbox_preset(self, toolbox):
+        """首次启用时应用「基础草稿与线稿」精简预设。"""
+        if read_bool_setting(SETTING_TOOLBOX_PRESET_APPLIED, default=False):
+            return
+        hidden = basic_sketch_hidden(list(iter_tool_buttons(toolbox)))
+        if hidden:
+            write_hidden_tools(hidden)
+            write_bool_setting(SETTING_TOOLBOX_PRESET_APPLIED, True)
 
     # ---- 主题 ----------------------------------------------------------
 

@@ -14,6 +14,7 @@ from .qt_compat import (
     SIZE_POLICY_PREFERRED,
     WA_DELETE_ON_CLOSE,
     QCheckBox,
+    QComboBox,
     QDialog,
     QFrame,
     QGridLayout,
@@ -26,23 +27,38 @@ from .qt_compat import (
     QPushButton,
     QScrollArea,
     QSize,
+    QSpinBox,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from .settings_ui import (
+    DEFAULT_TOOLBOX_WIDTH,
     MENU_NAMES,
     SETTING_HIDE_SHORTCUTS,
     SETTING_MENU_ANIMATION,
+    SETTING_TOOLBOX_ICON_SIZE,
+    SETTING_TOOLBOX_PRESET_APPLIED,
+    SETTING_TOOLBOX_WIDTH,
+    TOOLBOX_ICON_SIZES,
     apply_menu_text_settings,
     apply_menu_visibility_settings,
     read_bool_setting,
     read_hidden_tools,
+    read_int_setting,
+    read_krita_icon_size,
     write_bool_setting,
     write_hidden_tools,
+    write_int_setting,
 )
-from .toolbox_tools import find_toolbox, iter_tool_buttons, tool_label
+from .toolbox_tools import (
+    BASIC_SKETCH_PRESET_NAME,
+    basic_sketch_hidden,
+    find_toolbox,
+    iter_tool_buttons,
+    tool_label,
+)
 
 TOOL_ID_PROPERTY = "dms_tool_id"
 
@@ -62,6 +78,7 @@ class DMSSettingsDialog(QDialog):
         self.qwin = qwin
         self.extension = extension
         self._tool_boxes = []
+        self._tool_buttons = []
         self._menu_boxes = {}
         self._initial_page = max(0, min(page, 1))
         self._columns = 2
@@ -204,6 +221,66 @@ class DMSSettingsDialog(QDialog):
 
         return card
 
+    def _build_toolbox_layout_card(self):
+        card = QFrame()
+        card.setObjectName("dmsSettingsCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(16, 14, 16, 16)
+        layout.setSpacing(8)
+
+        layout.addWidget(self._group_title("工具栏布局"))
+        layout.addWidget(
+            self._page_hint(
+                "调整宽度或直接输入像素值：宽度越大列数越多，最窄一列。"
+                "图标大小应用后会立即重排工具栏。"
+            )
+        )
+
+        row = QHBoxLayout()
+        row.setSpacing(8)
+
+        row.addWidget(QLabel("宽度"))
+        self._width_spin = QSpinBox()
+        self._width_spin.setRange(48, 240)
+        self._width_spin.setSingleStep(8)
+        self._width_spin.setSuffix(" px")
+        self._width_spin.setValue(
+            read_int_setting(SETTING_TOOLBOX_WIDTH, DEFAULT_TOOLBOX_WIDTH)
+        )
+        self._width_spin.setToolTip("按图标单元格自动换算列数，最少一列。")
+        row.addWidget(self._width_spin)
+
+        row.addSpacing(12)
+        row.addWidget(QLabel("图标"))
+        self._icon_combo = QComboBox()
+        for size in TOOLBOX_ICON_SIZES:
+            self._icon_combo.addItem(f"{size} px", size)
+        icon_size = read_int_setting(
+            SETTING_TOOLBOX_ICON_SIZE, read_krita_icon_size()
+        )
+        index = self._icon_combo.findData(icon_size)
+        self._icon_combo.setCurrentIndex(max(0, index))
+        self._icon_combo.setToolTip(
+            "使用 Krita 自带的有效尺寸；应用后会立即触发重排。"
+        )
+        row.addWidget(self._icon_combo)
+        row.addStretch(1)
+
+        preset = QPushButton(f"应用「{BASIC_SKETCH_PRESET_NAME}」")
+        preset.setObjectName("dmsToolboxPreset")
+        preset.setAutoDefault(False)
+        preset.setToolTip("恢复默认保留的草稿与线稿工具集合。")
+        preset.clicked.connect(self._apply_basic_preset)
+        row.addWidget(preset)
+
+        layout.addLayout(row)
+        return card
+
+    def _apply_basic_preset(self):
+        hidden = basic_sketch_hidden(self._tool_buttons)
+        for box in self._tool_boxes:
+            box.setChecked(box.property(TOOL_ID_PROPERTY) not in hidden)
+
     def _build_toolbox_page(self):
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -217,6 +294,8 @@ class DMSSettingsDialog(QDialog):
                 "点击「确定」后生效。"
             )
         )
+
+        layout.addWidget(self._build_toolbox_layout_card())
 
         card = QFrame()
         card.setObjectName("dmsSettingsCard")
@@ -272,6 +351,7 @@ class DMSSettingsDialog(QDialog):
         hidden = read_hidden_tools()
         toolbox = find_toolbox(self.qwin)
         buttons = list(iter_tool_buttons(toolbox)) if toolbox is not None else []
+        self._tool_buttons = buttons
 
         if buttons:
             for button in buttons:
@@ -420,8 +500,10 @@ class DMSSettingsDialog(QDialog):
             self._shortcut_box.setChecked(True)
             self._animation_box.setChecked(True)
         else:
-            for box in self._tool_boxes:
-                box.setChecked(True)
+            self._width_spin.setValue(DEFAULT_TOOLBOX_WIDTH)
+            index = self._icon_combo.findData(read_krita_icon_size())
+            self._icon_combo.setCurrentIndex(max(0, index))
+            self._apply_basic_preset()
 
     # ---- 保存 ----------------------------------------------------------
 
@@ -434,6 +516,12 @@ class DMSSettingsDialog(QDialog):
         # 工具箱没加载出来时不要写空集合，否则会把用户已保存的隐藏项清掉。
         if self._tool_boxes:
             write_hidden_tools(hidden)
+            # 用户已经手动调整过，后续启动不要再套默认预设。
+            write_bool_setting(SETTING_TOOLBOX_PRESET_APPLIED, True)
+        write_int_setting(SETTING_TOOLBOX_WIDTH, self._width_spin.value())
+        write_int_setting(
+            SETTING_TOOLBOX_ICON_SIZE, self._icon_combo.currentData()
+        )
 
         for menu_name, box in self._menu_boxes.items():
             write_bool_setting(f"show_{menu_name}", box.isChecked())

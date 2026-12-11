@@ -18,9 +18,16 @@ import re
 
 from .qt_compat import (
     CHILD_ADDED_EVENT,
+    CONTEXT_MENU_MOUSE,
+    HORIZONTAL,
     LAYOUT_REQUEST_EVENT,
     SHOW_EVENT,
+    QApplication,
+    QContextMenuEvent,
+    QDockWidget,
+    QMenu,
     QObject,
+    QPoint,
     QTimer,
     QToolButton,
     QWidget,
@@ -29,6 +36,31 @@ from .qt_compat import (
 
 TOOLBOX_CLASS = "KoToolBox"
 TOOL_BUTTON_CLASS = "KoToolBoxButton"
+
+BASIC_SKETCH_PRESET_NAME = "基础草稿与线稿"
+
+# 图 4 的默认精简预设：这些关键词对应的工具默认隐藏。
+# 只匹配中文界面；匹配不到时保留原样，避免误伤其他语言的工具。
+_BASIC_SKETCH_HIDDEN_KEYWORDS = (
+    "锚点",
+    "漫画格子",
+    "直线",
+    "椭圆工具",
+    "多段线",
+    "多路笔刷",
+    "智能填色",
+    "辅助尺",
+    "磁性曲线",
+    "矩形工具",
+    "多边形工具",
+    "曲线工具",
+    "力学笔刷",
+    "智能补丁",
+    "闭合填充",
+    "测量",
+    "多边形选区",
+    "曲线选区",
+)
 
 
 def _class_name(widget):
@@ -47,6 +79,18 @@ def find_toolbox(qwin):
     for widget in qwin.findChildren(QWidget):
         if _class_name(widget) == TOOLBOX_CLASS:
             return widget
+    return None
+
+
+def find_toolbox_docker(toolbox):
+    """找到包着工具栏的 QDockWidget。"""
+    if toolbox is None:
+        return None
+    parent = toolbox.parentWidget()
+    while parent is not None:
+        if isinstance(parent, QDockWidget):
+            return parent
+        parent = parent.parentWidget()
     return None
 
 
@@ -100,6 +144,16 @@ def tool_label(button):
     return text or button.objectName()
 
 
+def basic_sketch_hidden(buttons):
+    """按「基础草稿与线稿」预设返回应隐藏的工具 id。"""
+    hidden = set()
+    for button in buttons:
+        label = tool_label(button)
+        if any(word in label for word in _BASIC_SKETCH_HIDDEN_KEYWORDS):
+            hidden.add(button.objectName())
+    return hidden
+
+
 class ToolboxToolController(QObject):
     """在单个窗口里维持工具箱按钮的显隐。"""
 
@@ -108,6 +162,8 @@ class ToolboxToolController(QObject):
         self.qwin = qwin
         self._toolbox = None
         self._hidden = set()
+        self._width = 0
+        self._icon_size = 0
         # 记录确实由我们隐藏的按钮：Krita 自己也会因图层类型隐藏工具，
         # 取消勾选时不能把那些按钮也一起 show 出来。
         self._suppressed = set()
@@ -121,6 +177,14 @@ class ToolboxToolController(QObject):
     def set_hidden(self, tool_ids):
         self._hidden = set(tool_ids)
         self._enforce()
+
+    def set_layout(self, width=0, icon_size=0):
+        """设置工具栏宽度；宽度按图标单元格自动换算列数。"""
+        self._width = max(0, int(width or 0))
+        self._icon_size = max(0, int(icon_size or 0))
+        self._ensure_toolbox()
+        self._apply_icon_size()
+        self._apply_layout()
 
     # ---- 过滤 Krita 的重新显示 ------------------------------------------
 
@@ -159,8 +223,92 @@ class ToolboxToolController(QObject):
             toolbox.installEventFilter(self)
             for button in _tool_buttons(toolbox):
                 button.installEventFilter(self)
+            self._apply_layout()
 
         return toolbox
+
+    def _apply_icon_size(self):
+        if self._toolbox is None or self._icon_size <= 0:
+            return
+        actual = next(
+            (b.iconSize().width() for b in _tool_buttons(self._toolbox)), 0
+        )
+        if actual == self._icon_size:
+            return
+        self._trigger_icon_size(self._icon_size)
+
+    def _trigger_icon_size(self, size):
+        """借用 Krita 自带的右键图标尺寸动作，安全地重排 SectionLayout。
+
+        Krita 的 KoToolBox 只暴露 applyIconSize()，真正的尺寸字段是私有
+        的，无法从 Python 直接改；但右键菜单动作会同时更新私有字段并
+        调用 applyIconSize()。这里在屏幕外触发该菜单并点选目标尺寸，
+        不改变任何 Krita 逻辑，也不会把菜单留在界面上。
+        """
+        docker = find_toolbox_docker(self._toolbox)
+        app = QApplication.instance()
+        if docker is None or app is None:
+            return
+
+        target = f"{size}x{size}"
+
+        def find_menu():
+            menu = app.activePopupWidget()
+            if isinstance(menu, QMenu):
+                return menu
+            for widget in app.topLevelWidgets():
+                if isinstance(widget, QMenu) and widget.isVisible():
+                    return widget
+            return None
+
+        def choose():
+            menu = find_menu()
+            if menu is None:
+                return
+            try:
+                for action in menu.actions():
+                    if action.text() == target:
+                        action.trigger()
+                        break
+            finally:
+                menu.close()
+
+        def force_close():
+            menu = find_menu()
+            if menu is not None:
+                menu.close()
+
+        QTimer.singleShot(0, choose)
+        QTimer.singleShot(250, force_close)
+        pos = QPoint(-10000, -10000)
+        event = QContextMenuEvent(CONTEXT_MENU_MOUSE, pos, pos)
+        QApplication.sendEvent(docker, event)
+
+    def _apply_layout(self):
+        if self._toolbox is None or self._width <= 0:
+            return
+        docker = find_toolbox_docker(self._toolbox)
+        if docker is None:
+            return
+        # 至少留一列；KoToolBoxLayout 会按实际宽度 / 单元格宽度算列数。
+        actual = next(
+            (b.iconSize().width() for b in _tool_buttons(self._toolbox)), 0
+        )
+        cell = max(1, (actual or self._icon_size or 22) + 10)
+        width = max(self._width, cell + 8)
+        if docker.minimumWidth() != cell + 8:
+            docker.setMinimumWidth(cell + 8)
+        # 用 QMainWindow.resizeDocks 才会真正改变停靠宽度，同时保留
+        # 用户手动拖动分隔条的能力。
+        if docker.isFloating():
+            docker.resize(width, docker.height())
+        else:
+            self.qwin.resizeDocks([docker], [width], HORIZONTAL)
+        self._toolbox.setMinimumWidth(cell)
+        layout = self._toolbox.layout()
+        if layout is not None:
+            layout.invalidate()
+        self._toolbox.update()
 
     def _enforce(self):
         toolbox = self._ensure_toolbox()

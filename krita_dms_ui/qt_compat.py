@@ -27,6 +27,7 @@ try:
     from PyQt6.QtGui import (
         QBrush,
         QColor,
+        QContextMenuEvent,
         QDesktopServices,
         QFont,
         QFontMetrics,
@@ -49,7 +50,9 @@ try:
     from PyQt6.QtWidgets import (
         QApplication,
         QCheckBox,
+        QComboBox,
         QDialog,
+        QDockWidget,
         QDoubleSpinBox,
         QFrame,
         QGraphicsOpacityEffect,
@@ -67,6 +70,7 @@ try:
         QRadioButton,
         QScrollArea,
         QSizePolicy,
+        QSpinBox,
         QStackedWidget,
         QStyle,
         QStyledItemDelegate,
@@ -99,6 +103,7 @@ except ImportError:
     from PyQt5.QtGui import (
         QBrush,
         QColor,
+        QContextMenuEvent,
         QDesktopServices,
         QFont,
         QFontMetrics,
@@ -121,7 +126,9 @@ except ImportError:
     from PyQt5.QtWidgets import (
         QApplication,
         QCheckBox,
+        QComboBox,
         QDialog,
+        QDockWidget,
         QDoubleSpinBox,
         QFrame,
         QGraphicsOpacityEffect,
@@ -139,6 +146,7 @@ except ImportError:
         QRadioButton,
         QScrollArea,
         QSizePolicy,
+        QSpinBox,
         QStackedWidget,
         QStyle,
         QStyledItemDelegate,
@@ -159,6 +167,10 @@ except ImportError:
 COLOR_ROLE = QPalette.ColorRole if IS_QT6 else QPalette
 COLOR_GROUP = QPalette.ColorGroup if IS_QT6 else QPalette
 STANDARD_PATH = QStandardPaths.StandardLocation if IS_QT6 else QStandardPaths
+HORIZONTAL = Qt.Orientation.Horizontal if IS_QT6 else Qt.Horizontal
+CONTEXT_MENU_MOUSE = (
+    QContextMenuEvent.Reason.Mouse if IS_QT6 else QContextMenuEvent.Mouse
+)
 
 POLISH_EVENT = QEvent.Type.Polish if IS_QT6 else QEvent.Polish
 SHOW_EVENT = QEvent.Type.Show if IS_QT6 else QEvent.Show

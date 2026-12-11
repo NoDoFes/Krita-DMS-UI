@@ -240,6 +240,33 @@ QPushButton:default:pressed { background-color: {{PRIMARY_CONTAINER}}; color: {{
 QPushButton:focus:!pressed:!default { background-color: {{FOCUS_BG}}; }
 QPushButton:disabled { color: {{TEXT_DISABLED}}; background-color: {{DISABLED_BG}}; }
 
+/* 笔刷编辑器右上角：保存/覆盖预设即使未悬停也保持 M3 面板。 */
+KisPaintOpPresetsEditor QPushButton#saveNewBrushPresetButton,
+KisPaintOpPresetsEditor QPushButton#saveBrushPresetButton,
+QWidget#KisPaintOpPresetsEditor QPushButton#saveNewBrushPresetButton,
+QWidget#KisPaintOpPresetsEditor QPushButton#saveBrushPresetButton {
+    background-color: {{SURFACE_CONTAINER_HIGH}};
+    border: 1px solid {{BORDER}};
+    border-radius: 8px;
+    padding: 4px 10px;
+    min-height: 24px;
+    color: {{TEXT}};
+}
+KisPaintOpPresetsEditor QPushButton#saveNewBrushPresetButton:hover,
+KisPaintOpPresetsEditor QPushButton#saveBrushPresetButton:hover,
+QWidget#KisPaintOpPresetsEditor QPushButton#saveNewBrushPresetButton:hover,
+QWidget#KisPaintOpPresetsEditor QPushButton#saveBrushPresetButton:hover {
+    background-color: {{SURFACE_CONTAINER_HIGHEST}};
+}
+KisPaintOpPresetsEditor QPushButton#saveNewBrushPresetButton:disabled,
+KisPaintOpPresetsEditor QPushButton#saveBrushPresetButton:disabled,
+QWidget#KisPaintOpPresetsEditor QPushButton#saveNewBrushPresetButton:disabled,
+QWidget#KisPaintOpPresetsEditor QPushButton#saveBrushPresetButton:disabled {
+    background-color: {{SURFACE_CONTAINER}};
+    border-color: {{BORDER}};
+    color: {{TEXT_DISABLED}};
+}
+
 /* 键盘焦点：只叠加状态层，不改变控件尺寸 */
 QToolBar QToolButton:focus:!checked:!pressed { background-color: {{FOCUS_BG}}; }
 
