@@ -1,10 +1,13 @@
 # 更新记录
 
+## v1.1.1 - 2026-12-11
+- 修复资源网格选中态发黑：不再用偏暗的 `primary-container` 自绘整块背景，改为把主题 `PRIMARY` 强调色交回 Krita 原代理，保留它原有的 `HardLight` 叠色和 4px 选中边框；外层 8px 圆角裁切不变，选择逻辑不变。
+
 ## v1.0.10 - 2026-12-11
 - 笔刷预设、图案和渐变选择器的资源网格改为 M3 圆角状态层：只包裹 `KisPresetChooser` / `KisPatternChooser` / `KisGradientChooser` 的 `ResourceItemview`，缩略图仍由 Krita 原代理绘制。
 - 资源网格的悬停解释窗口（`KoItemToolTip` / `KisIconToolTip`）改为 10px 圆角、surface-container-high 底色和 outline-variant 描边，去掉原生 1px 白框。
 - 全局 `QToolTip` / `QTipLabel` 统一为 10px 圆角气泡。
-- `KisPopupButtonFrame`（显示设置、存储选择等弹窗）去掉原生 Box 白线，改为 12px 圆角 M3 面板；工作区弹窗保持原有专用样式。
+- `KisPopupButtonFrame`（显示设置、存储选择等弹窗）去掉原生 Box 白线，改为 12px 圆角 M3 面板；含 QMenu 的弹窗不再跳过处理，统一 12px 圆角 mask；透明顶层补自绘不透明面板，避免顶部名称栏等透明子控件透出画布；工作区弹窗保持原有专用样式。
 
 ## v1.0.9 - 2026-12-11
 - 鼠标缩放时出现的浮动提示改为 M3 圆角浮层：12px 圆角、outline-variant 描边、surface-container-high 底色，不再使用直角深色方块。

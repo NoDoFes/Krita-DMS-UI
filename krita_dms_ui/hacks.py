@@ -705,24 +705,30 @@ class _PresetItemDelegate(QStyledItemDelegate):
             panel, _PRESET_ITEM_RADIUS, _PRESET_ITEM_RADIUS
         )
 
-        if selected or hovered:
+        if hovered:
             painter.setPen(NO_PEN)
-            if selected:
-                painter.setBrush(QColor(colors["PRIMARY_CONTAINER"]))
-            else:
-                hover = QColor(colors["ON_SURFACE"])
-                hover.setAlphaF(0.08)
-                painter.setBrush(hover)
+            hover = QColor(colors["ON_SURFACE"])
+            hover.setAlphaF(0.08)
+            painter.setBrush(hover)
             painter.drawPath(path)
 
-        # Krita 的代理会先铺满 palette.window()，选中时再铺 highlight；
-        # 把它们设为透明，让上面的 M3 状态层透出来。
+        # 选中态交还给 Krita 原代理：它用 palette.highlight() 做
+        # HardLight 叠色并画 4px 边框。这里把 Highlight 换成主题强调色，
+        # 而不是用偏暗的 primary-container 自己铺底，避免整块发黑。
         delegated = QStyleOptionViewItem(option)
         transparent = QColor(0, 0, 0, 0)
         delegated.palette.setColor(COLOR_ROLE.Window, transparent)
         delegated.palette.setColor(COLOR_ROLE.Base, transparent)
-        delegated.palette.setColor(COLOR_ROLE.Highlight, transparent)
-        delegated.palette.setColor(COLOR_ROLE.HighlightedText, transparent)
+        if selected:
+            delegated.palette.setColor(
+                COLOR_ROLE.Highlight, QColor(colors["PRIMARY"])
+            )
+            delegated.palette.setColor(
+                COLOR_ROLE.HighlightedText, QColor(colors["ON_PRIMARY"])
+            )
+        else:
+            delegated.palette.setColor(COLOR_ROLE.Highlight, transparent)
+            delegated.palette.setColor(COLOR_ROLE.HighlightedText, transparent)
 
         painter.save()
         painter.setClipPath(path)
@@ -827,11 +833,11 @@ def _style_qtip_label(label):
 _POPUP_FRAME_RADIUS = 12
 
 
-def _apply_popup_mask(frame):
+def _apply_popup_mask(frame, radius=_POPUP_FRAME_RADIUS):
     """圆角 window mask，保证子控件也不会盖住弹窗四角。"""
     size = frame.size()
     width, height = size.width(), size.height()
-    radius = min(_POPUP_FRAME_RADIUS, width // 2, height // 2)
+    radius = min(radius, width // 2, height // 2)
     if radius <= 0:
         return
 
@@ -851,8 +857,6 @@ def _apply_popup_mask(frame):
 
 def _style_popup_frame(frame):
     """去掉 KisPopupButtonFrame 的 1px 原生方框，交给全局 M3 QSS。"""
-    if frame.findChild(QMenu) is not None:
-        return
     for child in frame.findChildren(QWidget):
         if child.inherits("KisWorkspaceChooser"):
             return
@@ -863,18 +867,22 @@ def _style_popup_frame(frame):
         frame.setAttribute(WA_TRANSLUCENT_BACKGROUND, True)
     frame.setAutoFillBackground(False)
 
-    # NoFrame 后子控件会铺满整个 frame；留 1px 让 QSS 描边可见，再用
-    # mask 把四角裁圆，避免内容画出直角。
-    layout = frame.layout()
-    if layout is not None:
-        margins = layout.contentsMargins()
-        if margins.left() < 1 or margins.top() < 1:
-            layout.setContentsMargins(
-                max(1, margins.left()),
-                max(1, margins.top()),
-                max(1, margins.right()),
-                max(1, margins.bottom()),
-            )
+    # 含 QMenu 的 frame 以前直接跳过，导致显示设置等弹窗仍保留原生方框；
+    # 菜单内容自己会铺满 frame，不需要再加 1px 边距。
+    menu = frame.findChild(QMenu)
+    if menu is None:
+        # NoFrame 后子控件会铺满整个 frame；留 1px 让 QSS 描边可见，再用
+        # mask 把四角裁圆，避免内容画出直角。
+        layout = frame.layout()
+        if layout is not None:
+            margins = layout.contentsMargins()
+            if margins.left() < 1 or margins.top() < 1:
+                layout.setContentsMargins(
+                    max(1, margins.left()),
+                    max(1, margins.top()),
+                    max(1, margins.right()),
+                    max(1, margins.bottom()),
+                )
 
     _apply_popup_mask(frame)
 
@@ -1511,6 +1519,9 @@ class MenuFilter(QObject):
             _style_qtip_label(obj)
             return False
 
+        if etype == PAINT_EVENT and obj.objectName() == "KisPopupButtonFrame":
+            return self._paint_popup_frame(obj)
+
         if etype == RESIZE_EVENT and obj.objectName() == "KisPopupButtonFrame":
             if not obj.property("dmsWorkspacePopup"):
                 _apply_popup_mask(obj)
@@ -1546,6 +1557,36 @@ class MenuFilter(QObject):
         self._restore_embedded_text(obj)
         _apply_menu_chrome(obj)
         return False
+
+    def _paint_popup_frame(self, frame):
+        """给透明顶层弹窗补上不透明 M3 面板。
+
+        ``KisPopupButtonFrame`` 是原生顶层窗口；设置
+        ``WA_TranslucentBackground`` 后，部分平台不会再绘制 QSS 背景。
+        其子控件（例如 ``KisPatternChooser`` 顶部名称行）本身是透明的，
+        于是会透出画布/标签栏。这里直接画圆角面板，子控件透明处仍有底色。
+        """
+        if frame.property("dmsWorkspacePopup"):
+            return False
+        if self.colors_provider is None:
+            return False
+
+        colors = self.colors_provider()
+        if colors is None:
+            return False
+
+        painter = QPainter(frame)
+        if not painter.isActive():
+            return False
+        painter.setRenderHint(ANTIALIASING, True)
+
+        radius = float(_POPUP_FRAME_RADIUS)
+        rect = QRectF(frame.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        painter.setPen(QPen(QColor(colors["BORDER"]), 1.0))
+        painter.setBrush(QColor(colors["SURFACE_CONTAINER_HIGH"]))
+        painter.drawRoundedRect(rect, radius, radius)
+        painter.end()
+        return True
 
     def _paint_node_tooltip(self, tooltip):
         """NodeToolTip 是 Krita 自绘 QFrame：接管 paint 才能圆角、去黑框。"""
