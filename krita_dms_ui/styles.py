@@ -68,7 +68,26 @@ QMenu::separator { height: 1px; background: {{BORDER}}; margin: 4px 8px; }
 QMenu QLabel, QMenu QCheckBox, QMenu QRadioButton { color: {{TEXT}}; background: transparent; }
 
 /* ====== 提示气泡 ====== */
-QToolTip { background-color: {{SURFACE_CONTAINER_HIGHEST}}; color: {{TEXT}}; border: 1px solid {{BORDER}}; border-radius: 6px; padding: 4px 8px; }
+QToolTip, QTipLabel { background-color: {{SURFACE_CONTAINER_HIGHEST}}; color: {{TEXT}}; border: 1px solid {{BORDER}}; border-radius: 10px; padding: 6px 10px; }
+
+/* KisPopupButtonFrame：Krita 的显示设置 / 存储选择弹窗。
+   原生 Box frame 是直角白线，这里改由 QSS 画 M3 圆角面板。 */
+QFrame#KisPopupButtonFrame {
+    background-color: {{SURFACE_CONTAINER_HIGH}};
+    border: 1px solid {{BORDER}};
+    border-radius: 12px;
+}
+QFrame#KisPopupButtonFrame[dmsWorkspacePopup="true"] {
+    background: transparent;
+    border: none;
+}
+
+/* 笔刷预设网格：缩略图由 Krita delegate 自绘，这里只统一 viewport 底色。 */
+KisPresetChooser QListView#ResourceItemview {
+    background-color: {{BG}};
+    border: none;
+    outline: none;
+}
 
 /* ====== 停靠窗口 & 标签页 ====== */
 QDockWidget { border: none; margin: 0px; titlebar-close-icon: url(none); titlebar-normal-icon: url(none); }

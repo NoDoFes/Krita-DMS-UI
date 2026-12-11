@@ -10,7 +10,7 @@
 菜单动画在 ``menu_animation.py``，缩放浮层/数字动画在 ``zoom_animator.py``。
 """
 
-__version__ = "1.0.9"
+__version__ = "1.0.10"
 
 from krita import Extension, Krita
 
@@ -22,6 +22,8 @@ from .hacks import (
     patch_layer_editor,
     patch_menus,
     patch_node_tooltips,
+    patch_popups,
+    patch_preset_views,
     patch_welcome_page,
     patch_workspace_chooser,
 )
@@ -303,11 +305,13 @@ class DMSModernUIExtension(Extension):
 
         # 「窗口」菜单等构造期创建的菜单可能错过了 Polish，补一遍圆角窗口属性
         patch_menus(self.app)
+        patch_popups(self.app)
 
         for win in Krita.instance().windows():
             qwin = win.qwindow()
             patch_node_tooltips(qwin)
             patch_welcome_page(qwin, colors)
+            patch_preset_views(qwin, colors)
             patch_workspace_chooser(qwin, colors)
             patch_angle_spinbox(qwin)
             patch_layer_editor(qwin, colors)

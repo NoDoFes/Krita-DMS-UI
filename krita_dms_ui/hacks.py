@@ -43,6 +43,7 @@ from .qt_compat import (
     POLISH_EVENT,
     PRIMITIVE_ELEMENT,
     RESIZE_EVENT,
+    REGION_ELLIPSE,
     RIGHT_TO_LEFT,
     ROUND_CAP,
     ROUND_JOIN,
@@ -81,6 +82,7 @@ from .qt_compat import (
     QProxyStyle,
     QRadioButton,
     QRectF,
+    QRegion,
     QSize,
     QStyledItemDelegate,
     QStyleOptionButton,
@@ -613,6 +615,10 @@ def _style_workspace_chooser(frame, chooser, colors):
     if not frame.testAttribute(WA_TRANSLUCENT_BACKGROUND):
         frame.setAttribute(WA_TRANSLUCENT_BACKGROUND, True)
 
+    # 通用 KisPopupButtonFrame QSS 会给整个 frame 画边框；工作区弹窗已经由
+    # 子面板自己画，这里打标记让 QSS 跳过它。
+    frame.setProperty("dmsWorkspacePopup", True)
+
     # QWidget 子类默认不画 QSS 背景，必须打开 WA_StyledBackground。
     # 面板直接铺满弹窗，圆角就在窗口边缘；列表等内容仍按原来的 9px 边距。
     if not chooser.testAttribute(WA_STYLED_BACKGROUND):
@@ -645,6 +651,232 @@ def patch_workspace_chooser(qwin, colors):
         for view in chooser.findChildren(QListView):
             if view.inherits("KisResourceItemListView"):
                 _apply_workspace_list(view, colors)
+
+
+# 笔刷预设的 delegate 是 Krita 自绘的：它直接 ``fillRect(palette.window())``，
+# 再在当前色上盖缩略图。QSS 的 ``::item`` 只能改列表背景，改不到缩略图
+# 周围的悬停层，所以这里包一层只作用于预设列表的代理。
+
+_PRESET_VIEW_NAME = "ResourceItemview"
+_PRESET_ITEM_RADIUS = 8
+_PRESET_ITEM_MARGIN = 2
+_preset_delegates = {}
+
+
+class _PresetItemDelegate(QStyledItemDelegate):
+    """预设网格的 M3 悬停 / 选中层，缩略图仍交给 Krita 原代理。"""
+
+    def __init__(self, parent, base, colors):
+        super().__init__(parent)
+        self._base = base
+        self._colors = colors
+
+    def set_theme(self, colors):
+        self._colors = colors
+
+    def paint(self, painter, option, index):
+        colors = self._colors
+        rect = QRectF(option.rect)
+        panel = rect.adjusted(
+            _PRESET_ITEM_MARGIN,
+            _PRESET_ITEM_MARGIN,
+            -_PRESET_ITEM_MARGIN,
+            -_PRESET_ITEM_MARGIN,
+        )
+        selected = bool(option.state & STATE_FLAG.State_Selected)
+        hovered = (
+            not selected
+            and bool(option.state & STATE_FLAG.State_MouseOver)
+            and bool(option.state & STATE_FLAG.State_Enabled)
+        )
+
+        painter.save()
+        painter.setRenderHint(ANTIALIASING, True)
+
+        path = QPainterPath()
+        path.addRoundedRect(
+            panel, _PRESET_ITEM_RADIUS, _PRESET_ITEM_RADIUS
+        )
+
+        if selected or hovered:
+            painter.setPen(NO_PEN)
+            if selected:
+                painter.setBrush(QColor(colors["PRIMARY_CONTAINER"]))
+            else:
+                hover = QColor(colors["ON_SURFACE"])
+                hover.setAlphaF(0.08)
+                painter.setBrush(hover)
+            painter.drawPath(path)
+
+        # Krita 的代理会先铺满 palette.window()，选中时再铺 highlight；
+        # 把它们设为透明，让上面的 M3 状态层透出来。
+        delegated = QStyleOptionViewItem(option)
+        transparent = QColor(0, 0, 0, 0)
+        delegated.palette.setColor(COLOR_ROLE.Window, transparent)
+        delegated.palette.setColor(COLOR_ROLE.Base, transparent)
+        delegated.palette.setColor(COLOR_ROLE.Highlight, transparent)
+        delegated.palette.setColor(COLOR_ROLE.HighlightedText, transparent)
+
+        painter.save()
+        painter.setClipPath(path)
+        try:
+            self._base.paint(painter, delegated, index)
+        except RuntimeError:
+            super().paint(painter, delegated, index)
+        finally:
+            painter.restore()
+            painter.restore()
+
+    def sizeHint(self, option, index):
+        try:
+            return self._base.sizeHint(option, index)
+        except RuntimeError:
+            return super().sizeHint(option, index)
+
+
+def _apply_preset_view(view, colors):
+    key = _object_key(view)
+    current = view.itemDelegate()
+    if isinstance(current, _PresetItemDelegate):
+        current.set_theme(colors)
+        view.viewport().update()
+        return
+
+    if current is None or sip.isdeleted(current):
+        return
+
+    delegate = _PresetItemDelegate(view, current, colors)
+    _preset_delegates[key] = delegate
+    view.setItemDelegate(delegate)
+    view.setMouseTracking(True)
+    view.viewport().setMouseTracking(True)
+
+
+def patch_preset_views(qwin, colors):
+    """只给笔刷预设 docker 里的资源列表加 M3 悬停 / 选中层。"""
+    for key in [k for k, d in _preset_delegates.items() if sip.isdeleted(d)]:
+        _preset_delegates.pop(key, None)
+
+    for chooser in qwin.findChildren(QWidget):
+        if not chooser.inherits("KisPresetChooser"):
+            continue
+        for view in chooser.findChildren(QListView):
+            if not view.inherits("KisResourceItemListView"):
+                continue
+            if view.objectName() != _PRESET_VIEW_NAME:
+                continue
+            _apply_preset_view(view, colors)
+
+
+# 悬停解释窗口有两种：Krita 资源网格的 KoItemToolTip（自带 1px 白框），
+# 和 Qt 全局的 QTipLabel。两者都是顶层窗口，必须在显示前打开透明背景，
+# 圆角才不会被原生方角底色盖住。
+
+_ITEM_TOOLTIP_CLASS = "KoItemToolTip"
+_ITEM_TOOLTIP_RADIUS = 10
+_ITEM_TOOLTIP_STYLE = "dms_item_tooltip_style"
+_ITEM_TOOLTIP_PAINTING = "dms_item_tooltip_painting"
+
+
+def _is_item_tooltip(widget):
+    try:
+        return widget.inherits(_ITEM_TOOLTIP_CLASS)
+    except (AttributeError, RuntimeError):
+        return False
+
+
+def _is_qtip_label(widget):
+    try:
+        return widget.inherits("QTipLabel")
+    except (AttributeError, RuntimeError):
+        return False
+
+
+def _style_item_tooltip(tooltip):
+    if tooltip.property(_ITEM_TOOLTIP_STYLE):
+        return
+    tooltip.setProperty(_ITEM_TOOLTIP_STYLE, True)
+    tooltip.setAttribute(WA_TRANSLUCENT_BACKGROUND, True)
+    tooltip.setAttribute(WA_NO_SYSTEM_BACKGROUND, True)
+    tooltip.setAutoFillBackground(False)
+
+
+def _style_qtip_label(label):
+    if label.property(_ITEM_TOOLTIP_STYLE):
+        return
+    label.setProperty(_ITEM_TOOLTIP_STYLE, True)
+    label.setAttribute(WA_TRANSLUCENT_BACKGROUND, True)
+    label.setAttribute(WA_NO_SYSTEM_BACKGROUND, True)
+    label.setAutoFillBackground(False)
+
+
+_POPUP_FRAME_RADIUS = 12
+
+
+def _apply_popup_mask(frame):
+    """圆角 window mask，保证子控件也不会盖住弹窗四角。"""
+    size = frame.size()
+    width, height = size.width(), size.height()
+    radius = min(_POPUP_FRAME_RADIUS, width // 2, height // 2)
+    if radius <= 0:
+        return
+
+    region = QRegion(0, radius, width, height - 2 * radius)
+    region += QRegion(radius, 0, width - 2 * radius, height)
+    for x, y in (
+        (0, 0),
+        (width - 2 * radius, 0),
+        (0, height - 2 * radius),
+        (width - 2 * radius, height - 2 * radius),
+    ):
+        region += QRegion(
+            x, y, 2 * radius, 2 * radius, REGION_ELLIPSE
+        )
+    frame.setMask(region)
+
+
+def _style_popup_frame(frame):
+    """去掉 KisPopupButtonFrame 的 1px 原生方框，交给全局 M3 QSS。"""
+    if frame.findChild(QMenu) is not None:
+        return
+    for child in frame.findChildren(QWidget):
+        if child.inherits("KisWorkspaceChooser"):
+            return
+
+    if frame.frameStyle() != NO_FRAME:
+        frame.setFrameStyle(NO_FRAME)
+    if not frame.testAttribute(WA_TRANSLUCENT_BACKGROUND):
+        frame.setAttribute(WA_TRANSLUCENT_BACKGROUND, True)
+    frame.setAutoFillBackground(False)
+
+    # NoFrame 后子控件会铺满整个 frame；留 1px 让 QSS 描边可见，再用
+    # mask 把四角裁圆，避免内容画出直角。
+    layout = frame.layout()
+    if layout is not None:
+        margins = layout.contentsMargins()
+        if margins.left() < 1 or margins.top() < 1:
+            layout.setContentsMargins(
+                max(1, margins.left()),
+                max(1, margins.top()),
+                max(1, margins.right()),
+                max(1, margins.bottom()),
+            )
+
+    _apply_popup_mask(frame)
+
+
+def patch_popups(app=None):
+    """补一遍已存在的悬停提示和 KisPopupButtonFrame。"""
+    app = app or QApplication.instance()
+    if app is None:
+        return
+    for widget in app.allWidgets():
+        if _is_item_tooltip(widget):
+            _style_item_tooltip(widget)
+        elif _is_qtip_label(widget):
+            _style_qtip_label(widget)
+        elif widget.objectName() == "KisPopupButtonFrame":
+            _style_popup_frame(widget)
 
 
 def _layer_editor_padding():
@@ -1239,6 +1471,45 @@ class MenuFilter(QObject):
     def eventFilter(self, obj, event):
         etype = event.type()
 
+        if etype in (POLISH_EVENT, SHOW_EVENT, PAINT_EVENT) and _is_item_tooltip(
+            obj
+        ):
+            if etype in (POLISH_EVENT, SHOW_EVENT):
+                _style_item_tooltip(obj)
+                return False
+            return self._paint_item_tooltip(obj)
+
+        if (
+            etype in (POLISH_EVENT, SHOW_EVENT)
+            and isinstance(obj, QListView)
+            and obj.objectName() == _PRESET_VIEW_NAME
+        ):
+            chooser = obj.parentWidget()
+            while chooser is not None and not chooser.inherits(
+                "KisPresetChooser"
+            ):
+                chooser = chooser.parentWidget()
+            if chooser is not None and self.colors_provider is not None:
+                colors = self.colors_provider()
+                if colors is not None:
+                    _apply_preset_view(obj, colors)
+            return False
+
+        if etype in (POLISH_EVENT, SHOW_EVENT) and _is_qtip_label(obj):
+            _style_qtip_label(obj)
+            return False
+
+        if etype == RESIZE_EVENT and obj.objectName() == "KisPopupButtonFrame":
+            if not obj.property("dmsWorkspacePopup"):
+                _apply_popup_mask(obj)
+            return False
+
+        if etype in (POLISH_EVENT, SHOW_EVENT) and (
+            obj.objectName() == "KisPopupButtonFrame"
+        ):
+            _style_popup_frame(obj)
+            return False
+
         if etype in (POLISH_EVENT, SHOW_EVENT, PAINT_EVENT) and (
             obj.metaObject().className() == _NODE_TOOLTIP_CLASS
         ):
@@ -1314,6 +1585,55 @@ class MenuFilter(QObject):
             return True
         finally:
             tooltip.setProperty(_NODE_TOOLTIP_PAINTING, False)
+
+    def _paint_item_tooltip(self, tooltip):
+        """资源网格悬停提示：自绘圆角，取代 KoItemToolTip 的方角白框。"""
+        if self.colors_provider is None:
+            return False
+        if tooltip.property(_ITEM_TOOLTIP_PAINTING):
+            return True
+
+        document = tooltip.findChild(QTextDocument)
+        if document is None:
+            return False
+
+        colors = self.colors_provider()
+        if colors is None:
+            return False
+
+        tooltip.setProperty(_ITEM_TOOLTIP_PAINTING, True)
+        try:
+            painter = QPainter(tooltip)
+            if not painter.isActive():
+                return False
+
+            rect = QRectF(tooltip.rect())
+            panel = rect.adjusted(0.5, 0.5, -0.5, -0.5)
+            radius = float(_ITEM_TOOLTIP_RADIUS)
+            painter.setRenderHint(ANTIALIASING, True)
+
+            painter.setPen(NO_PEN)
+            painter.setBrush(QColor(colors["SURFACE_CONTAINER_HIGH"]))
+            painter.drawRoundedRect(panel, radius, radius)
+
+            content_path = QPainterPath()
+            content_path.addRoundedRect(
+                rect.adjusted(1.0, 1.0, -1.0, -1.0),
+                radius - 1.0,
+                radius - 1.0,
+            )
+            painter.save()
+            painter.setClipPath(content_path)
+            document.drawContents(painter, rect)
+            painter.restore()
+
+            painter.setPen(QPen(QColor(colors["BORDER"]), 1.0))
+            painter.setBrush(NO_BRUSH)
+            painter.drawRoundedRect(panel, radius, radius)
+            painter.end()
+            return True
+        finally:
+            tooltip.setProperty(_ITEM_TOOLTIP_PAINTING, False)
 
     def _style_composite_popup(self, popup):
         if self.colors_provider is None:
