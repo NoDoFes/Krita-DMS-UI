@@ -1,7 +1,7 @@
 # 更新记录
 
 ## v1.0.10 - 2026-12-11
-- 笔刷预设列表的悬停 / 选中状态改为 M3 圆角状态层：只包裹 `KisPresetChooser` 的 `ResourceItemview`，缩略图仍由 Krita 原代理绘制。
+- 笔刷预设、图案和渐变选择器的资源网格改为 M3 圆角状态层：只包裹 `KisPresetChooser` / `KisPatternChooser` / `KisGradientChooser` 的 `ResourceItemview`，缩略图仍由 Krita 原代理绘制。
 - 资源网格的悬停解释窗口（`KoItemToolTip` / `KisIconToolTip`）改为 10px 圆角、surface-container-high 底色和 outline-variant 描边，去掉原生 1px 白框。
 - 全局 `QToolTip` / `QTipLabel` 统一为 10px 圆角气泡。
 - `KisPopupButtonFrame`（显示设置、存储选择等弹窗）去掉原生 Box 白线，改为 12px 圆角 M3 面板；工作区弹窗保持原有专用样式。

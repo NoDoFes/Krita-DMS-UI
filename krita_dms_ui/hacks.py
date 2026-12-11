@@ -660,6 +660,13 @@ def patch_workspace_chooser(qwin, colors):
 _PRESET_VIEW_NAME = "ResourceItemview"
 _PRESET_ITEM_RADIUS = 8
 _PRESET_ITEM_MARGIN = 2
+# 这些资源选择器都用同一个 KisResourceItemListView；只接管这三类 chooser
+# 内的网格，避免影响颜色、图层样式等其他资源列表。
+_RESOURCE_GRID_CHOOSERS = (
+    "KisPresetChooser",
+    "KisPatternChooser",
+    "KisGradientChooser",
+)
 _preset_delegates = {}
 
 
@@ -752,13 +759,20 @@ def _apply_preset_view(view, colors):
     view.viewport().setMouseTracking(True)
 
 
+def _is_resource_grid_chooser(widget):
+    try:
+        return any(widget.inherits(name) for name in _RESOURCE_GRID_CHOOSERS)
+    except (AttributeError, RuntimeError):
+        return False
+
+
 def patch_preset_views(qwin, colors):
-    """只给笔刷预设 docker 里的资源列表加 M3 悬停 / 选中层。"""
+    """给预设、图案、渐变选择器的资源网格加 M3 悬停 / 选中层。"""
     for key in [k for k, d in _preset_delegates.items() if sip.isdeleted(d)]:
         _preset_delegates.pop(key, None)
 
     for chooser in qwin.findChildren(QWidget):
-        if not chooser.inherits("KisPresetChooser"):
+        if not _is_resource_grid_chooser(chooser):
             continue
         for view in chooser.findChildren(QListView):
             if not view.inherits("KisResourceItemListView"):
@@ -1485,9 +1499,7 @@ class MenuFilter(QObject):
             and obj.objectName() == _PRESET_VIEW_NAME
         ):
             chooser = obj.parentWidget()
-            while chooser is not None and not chooser.inherits(
-                "KisPresetChooser"
-            ):
+            while chooser is not None and not _is_resource_grid_chooser(chooser):
                 chooser = chooser.parentWidget()
             if chooser is not None and self.colors_provider is not None:
                 colors = self.colors_provider()
