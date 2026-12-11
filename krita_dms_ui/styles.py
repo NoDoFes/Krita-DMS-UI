@@ -124,27 +124,45 @@ QTreeView::item:selected, QListView::item:selected, QListWidget::item:selected {
    （图层样式里的「等高线 / 纹理」就是这种行）。 */
 QTreeView::item:disabled, QListView::item:disabled, QListWidget::item:disabled { color: {{TEXT_DISABLED}}; background-color: transparent; }
 
-/* ====== 笔刷编辑器：压感传感器列表 ======
-   Krita 的 KisMultiSensorsSelector 用普通 QListView#sensorsList，
-   item 之间的间距由 QSS 控制；外面再包一层圆角容器。 */
-QListView#sensorsList {
-    /* 与父面板同色：QListView 的 viewport 不会按圆角裁切背景，
-       同色可以避免四角露出方形底色，只留下圆角描边。 */
+/* ====== 笔刷编辑器：左侧选项列表 / 右侧压感传感器列表 ======
+   两边统一成同一套紧凑行高；外层各自保留 M3 圆角容器。
+   QListView 的 viewport 不会按圆角裁切背景，所以外层用 BG 与
+   父面板同色，只留下圆角描边。 */
+QListView#sensorsList,
+QListView[dmsBrushList="true"],
+KisCategorizedListView {
     background-color: {{BG}};
     border: 1px solid {{BORDER}};
     border-radius: 10px;
     padding: 4px 0px;
     outline: none;
 }
-QListView#sensorsList::item {
-    border-radius: 8px;
-    padding: 7px 4px;
-    margin: 4px 0px;
+QListView#sensorsList::item,
+QListView[dmsBrushList="true"]::item,
+KisCategorizedListView::item {
+    border-radius: 0px;
+    padding: 2px 4px;
+    margin: 0px;
     color: {{TEXT}};
 }
-QListView#sensorsList::item:hover:!selected { background-color: {{SURFACE_CONTAINER_HIGH}}; color: {{TEXT}}; }
-QListView#sensorsList::item:selected { background-color: {{PRIMARY_CONTAINER}}; color: {{ON_PRIMARY_CONTAINER}}; }
-QListView#sensorsList::item:disabled { background-color: transparent; color: {{TEXT_DISABLED}}; }
+QListView#sensorsList::item:hover:!selected,
+QListView[dmsBrushList="true"]::item:hover:!selected,
+KisCategorizedListView::item:hover:!selected {
+    background-color: {{HOVER_BG}};
+    color: {{TEXT}};
+}
+QListView#sensorsList::item:selected,
+QListView[dmsBrushList="true"]::item:selected,
+KisCategorizedListView::item:selected {
+    background-color: palette(highlight);
+    color: palette(highlighted-text);
+}
+QListView#sensorsList::item:disabled,
+QListView[dmsBrushList="true"]::item:disabled,
+KisCategorizedListView::item:disabled {
+    background-color: transparent;
+    color: {{TEXT_DISABLED}};
+}
 
 /* ====== 图层行：各列拼接成整行，不使用圆角 ====== */
 NodeView::item,

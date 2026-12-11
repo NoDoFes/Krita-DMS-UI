@@ -1504,10 +1504,14 @@ class MenuFilter(QObject):
         if (
             etype in (POLISH_EVENT, SHOW_EVENT)
             and isinstance(obj, QListView)
-            and obj.objectName() == "sensorsList"
+            and (
+                obj.objectName() == "sensorsList"
+                or obj.metaObject().className().split("::")[-1]
+                == "KisCategorizedListView"
+            )
         ):
-            # 传感器列表不需要横向滚动；关掉横轴后配合收窄的
-            # item padding，所有选项文字都能直接看到。
+            # 笔刷编辑器的左右列表都不需要横向滚动；配合紧凑行距，
+            # 所有选项文字都能直接看到。
             obj.setHorizontalScrollBarPolicy(SCROLLBAR_ALWAYS_OFF)
             return False
 
