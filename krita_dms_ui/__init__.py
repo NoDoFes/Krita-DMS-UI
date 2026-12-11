@@ -7,10 +7,10 @@
 
 具体样式在 ``styles.py``，窗口补丁在 ``hacks.py``，
 设置菜单与持久化在 ``settings_ui.py``，设置窗口在 ``settings_dialog.py``，
-动画在 ``menu_animation.py``。
+菜单动画在 ``menu_animation.py``，缩放浮层/数字动画在 ``zoom_animator.py``。
 """
 
-__version__ = "1.0.8"
+__version__ = "1.0.9"
 
 from krita import Extension, Krita
 
@@ -39,6 +39,7 @@ from .settings_ui import (
 from .styles import build_qss, get_theme_colors
 from .theme_watcher import ThemeWatcher
 from .toolbox_tools import ToolboxToolController
+from .zoom_animator import ZoomUiFilter
 
 
 class DMSModernUIExtension(Extension):
@@ -47,6 +48,7 @@ class DMSModernUIExtension(Extension):
         self.app = QApplication.instance()
         self.menu_filter = None
         self.menu_animator = None
+        self.zoom_filter = None
         self.theme_watcher = None
         # matugen 注入的原始主色；与插件改写后的 Highlight 分开保存
         self._primary = None
@@ -68,6 +70,7 @@ class DMSModernUIExtension(Extension):
     def start(self):
         self._install_menu_filter()
         self._install_menu_animator()
+        self._install_zoom_filter()
 
         # 启动时只注入一次全局 QSS（很快，避免拖慢启动）
         self.apply_global_theme()
@@ -101,6 +104,12 @@ class DMSModernUIExtension(Extension):
         enabled = read_bool_setting(SETTING_MENU_ANIMATION, default=True)
         self.menu_animator.set_enabled(enabled)
         self.menu_animator.install()
+
+    def _install_zoom_filter(self):
+        if self.zoom_filter is not None or self.app is None:
+            return
+        self.zoom_filter = ZoomUiFilter(self.app, self.theme_colors)
+        self.zoom_filter.install()
 
     def _install_theme_watcher(self):
         """监听 .colors 变化，换壁纸后不再需要重启 Krita。"""
@@ -287,6 +296,10 @@ class DMSModernUIExtension(Extension):
 
         # 样式菜单会换掉代理样式，顺便确认勾选控件仍由我们自绘
         ensure_indicator_style(colors, self.app)
+
+        # 缩放浮层按当前调色板重刷圆角/底色
+        if self.zoom_filter is not None:
+            self.zoom_filter.refresh()
 
         # 「窗口」菜单等构造期创建的菜单可能错过了 Polish，补一遍圆角窗口属性
         patch_menus(self.app)

@@ -36,6 +36,7 @@ try:
         QPainterPath,
         QPalette,
         QPen,
+        QRegion,
         QTextBlockFormat,
         QTextCharFormat,
         QTextCursor,
@@ -107,6 +108,7 @@ except ImportError:
         QPainterPath,
         QPalette,
         QPen,
+        QRegion,
         QTextBlockFormat,
         QTextCharFormat,
         QTextCursor,
@@ -162,6 +164,9 @@ POLISH_EVENT = QEvent.Type.Polish if IS_QT6 else QEvent.Polish
 SHOW_EVENT = QEvent.Type.Show if IS_QT6 else QEvent.Show
 HIDE_EVENT = QEvent.Type.Hide if IS_QT6 else QEvent.Hide
 PAINT_EVENT = QEvent.Type.Paint if IS_QT6 else QEvent.Paint
+UPDATE_REQUEST_EVENT = (
+    QEvent.Type.UpdateRequest if IS_QT6 else QEvent.UpdateRequest
+)
 RESIZE_EVENT = QEvent.Type.Resize if IS_QT6 else QEvent.Resize
 CHILD_ADDED_EVENT = QEvent.Type.ChildAdded if IS_QT6 else QEvent.ChildAdded
 LAYOUT_REQUEST_EVENT = (
@@ -220,6 +225,7 @@ STATE_FLAG = QStyle.StateFlag if IS_QT6 else QStyle
 ITEM_USER_ROLE = Qt.ItemDataRole.UserRole if IS_QT6 else Qt.UserRole
 NO_FRAME = QFrame.Shape.NoFrame if IS_QT6 else QFrame.NoFrame
 HLINE = QFrame.Shape.HLine if IS_QT6 else QFrame.HLine
+REGION_ELLIPSE = QRegion.RegionType.Ellipse if IS_QT6 else QRegion.Ellipse
 ALIGN_LEFT = Qt.AlignmentFlag.AlignLeft if IS_QT6 else Qt.AlignLeft
 ALIGN_RIGHT = Qt.AlignmentFlag.AlignRight if IS_QT6 else Qt.AlignRight
 ALIGN_VCENTER = Qt.AlignmentFlag.AlignVCenter if IS_QT6 else Qt.AlignVCenter
