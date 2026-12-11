@@ -89,6 +89,18 @@ KisPresetChooser QListView#ResourceItemview {
     outline: none;
 }
 
+/* 笔刷编辑器左侧选项：行由 DMSBrushOptionDelegate 自绘，view 只留底色。 */
+KisPaintOpSettingsWidget,
+QWidget#KisPaintOpPresetsWidget {
+    background-color: {{BG}};
+}
+KisCategorizedListView {
+    background: transparent;
+    border: none;
+    outline: none;
+    padding: 2px 0px;
+}
+
 /* ====== 停靠窗口 & 标签页 ====== */
 QDockWidget { border: none; margin: 0px; titlebar-close-icon: url(none); titlebar-normal-icon: url(none); }
 QDockWidget::title { background: transparent; padding: 0px; margin: 0px; }

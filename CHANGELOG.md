@@ -1,7 +1,8 @@
 # 更新记录
 
-## v1.1.1 - 2026-12-11
+## v1.1.0 - 2026-12-11
 - 修复资源网格选中态发黑：不再用偏暗的 `primary-container` 自绘整块背景，改为把主题 `PRIMARY` 强调色交回 Krita 原代理，保留它原有的 `HardLight` 叠色和 4px 选中边框；外层 8px 圆角裁切不变，选择逻辑不变。
+- 笔刷编辑器左侧选项列表改为 M3 自绘：分类标题左对齐，选项行 8px 圆角选中 / 悬停状态，复选框与文字对齐，锁图标固定在行右侧并与文字垂直居中；勾选、展开和锁定逻辑仍由 Krita 原 view 处理。
 
 ## v1.0.10 - 2026-12-11
 - 笔刷预设、图案和渐变选择器的资源网格改为 M3 圆角状态层：只包裹 `KisPresetChooser` / `KisPatternChooser` / `KisGradientChooser` 的 `ResourceItemview`，缩略图仍由 Krita 原代理绘制。
