@@ -168,11 +168,21 @@ COLOR_ROLE = QPalette.ColorRole if IS_QT6 else QPalette
 COLOR_GROUP = QPalette.ColorGroup if IS_QT6 else QPalette
 STANDARD_PATH = QStandardPaths.StandardLocation if IS_QT6 else QStandardPaths
 HORIZONTAL = Qt.Orientation.Horizontal if IS_QT6 else Qt.Horizontal
+DOCK_FLOATABLE = (
+    QDockWidget.DockWidgetFeature.DockWidgetFloatable
+    if IS_QT6
+    else QDockWidget.DockWidgetFloatable
+)
 CONTEXT_MENU_MOUSE = (
     QContextMenuEvent.Reason.Mouse if IS_QT6 else QContextMenuEvent.Mouse
 )
 
 POLISH_EVENT = QEvent.Type.Polish if IS_QT6 else QEvent.Polish
+MOUSE_BUTTON_DBLCLICK_EVENT = (
+    QEvent.Type.MouseButtonDblClick
+    if IS_QT6
+    else QEvent.MouseButtonDblClick
+)
 SHOW_EVENT = QEvent.Type.Show if IS_QT6 else QEvent.Show
 HIDE_EVENT = QEvent.Type.Hide if IS_QT6 else QEvent.Hide
 PAINT_EVENT = QEvent.Type.Paint if IS_QT6 else QEvent.Paint

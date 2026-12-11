@@ -19,6 +19,7 @@ from .hacks import (
     ensure_indicator_style,
     inherit_app_palette,
     patch_angle_spinbox,
+    patch_dock_titles,
     patch_layer_editor,
     patch_menus,
     patch_node_tooltips,
@@ -368,6 +369,7 @@ class DMSModernUIExtension(Extension):
             patch_preset_views(qwin, colors)
             patch_workspace_chooser(qwin, colors)
             patch_angle_spinbox(qwin)
+            patch_dock_titles(qwin)
             patch_layer_editor(qwin, colors)
             apply_menu_text_settings(qwin)
             apply_menu_visibility_settings(qwin)

@@ -32,6 +32,7 @@ from .qt_compat import (
     ITEM_USER_ROLE,
     KEEP_ANCHOR,
     LINE_HEIGHT_PROPORTIONAL,
+    MOUSE_BUTTON_DBLCLICK_EVENT,
     NO_BRUSH,
     NO_DROP_SHADOW_WINDOW_HINT,
     NO_FOCUS,
@@ -72,6 +73,7 @@ from .qt_compat import (
     QLabel,
     QListView,
     QListWidget,
+    QDockWidget,
     QMenu,
     QObject,
     QPainter,
@@ -1459,6 +1461,72 @@ def _apply_menu_chrome(menu):
     )
 
 
+def _dock_title_hidden(dock):
+    return bool(dock.property("dmsDockTitleHidden"))
+
+
+def _restore_dock_title(dock):
+    if not _dock_title_hidden(dock):
+        return
+    original = getattr(dock, "_dms_original_title_bar", None)
+    dock.setTitleBarWidget(original)
+    dock.setProperty("dmsDockTitleHidden", False)
+
+
+def _hide_dock_title(dock):
+    if _dock_title_hidden(dock):
+        return
+    dock.setProperty("dmsDockTitleHidden", True)
+    dock._dms_original_title_bar = dock.titleBarWidget()
+    dock.setTitleBarWidget(QWidget(dock))
+
+
+def patch_dock_titles(qwin):
+    """隐藏所有 docker 的重复标题栏，浮动时恢复。
+
+    标题栏里的浮动/关闭按钮由 DMS UI 设置页接管，停靠时不再占用一行。
+    """
+    for dock in qwin.findChildren(QDockWidget):
+        if not dock.windowTitle().strip():
+            continue
+        if not dock.property("dmsDockTitleConnected"):
+            dock.setProperty("dmsDockTitleConnected", True)
+            dock.topLevelChanged.connect(
+                lambda floating, d=dock: (
+                    _restore_dock_title(d) if floating else _hide_dock_title(d)
+                )
+            )
+        if dock.isFloating():
+            _restore_dock_title(dock)
+        else:
+            _hide_dock_title(dock)
+
+
+def toggle_dock_from_tab(tabbar, event):
+    """双击 docker 标签页时切换浮动/停靠。"""
+    try:
+        if hasattr(event, "position"):
+            pos = event.position()
+            if hasattr(pos, "toPoint"):
+                pos = pos.toPoint()
+        else:
+            pos = event.pos()
+        index = tabbar.tabAt(pos)
+        if index < 0:
+            return False
+        title = tabbar.tabText(index).replace("&", "").strip()
+        qwin = tabbar.window()
+        for dock in qwin.findChildren(QDockWidget):
+            name = dock.windowTitle().replace("&", "").strip()
+            if name == title or name.startswith(title.rstrip("…")):
+                dock.setFloating(not dock.isFloating())
+                patch_dock_titles(qwin)
+                return True
+    except RuntimeError:
+        pass
+    return False
+
+
 def patch_menus(app=None):
     """补一遍已存在、但没等到 Polish 的菜单。
 
@@ -1492,6 +1560,14 @@ class MenuFilter(QObject):
 
     def eventFilter(self, obj, event):
         etype = event.type()
+
+        if etype == MOUSE_BUTTON_DBLCLICK_EVENT and isinstance(obj, QTabBar):
+            if toggle_dock_from_tab(obj, event):
+                return True
+
+        if etype == SHOW_EVENT and isinstance(obj, QDockWidget):
+            patch_dock_titles(obj.window())
+            return False
 
         if etype in (POLISH_EVENT, SHOW_EVENT, PAINT_EVENT) and _is_item_tooltip(
             obj

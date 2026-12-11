@@ -60,6 +60,7 @@ _BASIC_SKETCH_HIDDEN_KEYWORDS = (
     "测量",
     "多边形选区",
     "曲线选区",
+    "西文书法",
 )
 
 
@@ -261,9 +262,15 @@ class ToolboxToolController(QObject):
                     return widget
             return None
 
+        attempts = [0]
+
         def choose():
             menu = find_menu()
             if menu is None:
+                # 菜单可能晚一两帧才完成 exec，轮询而不是只试一次。
+                attempts[0] += 1
+                if attempts[0] < 20:
+                    QTimer.singleShot(10, choose)
                 return
             try:
                 for action in menu.actions():
@@ -279,7 +286,7 @@ class ToolboxToolController(QObject):
                 menu.close()
 
         QTimer.singleShot(0, choose)
-        QTimer.singleShot(250, force_close)
+        QTimer.singleShot(500, force_close)
         pos = QPoint(-10000, -10000)
         event = QContextMenuEvent(CONTEXT_MENU_MOUSE, pos, pos)
         QApplication.sendEvent(docker, event)

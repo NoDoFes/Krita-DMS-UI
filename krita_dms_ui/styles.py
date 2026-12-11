@@ -392,6 +392,9 @@ KisWelcomePageWidget QTextBrowser {
 
 /* ====== DMS 设置窗口 ====== */
 QDialog#dmsSettingsDialog { background-color: {{BG}}; }
+QScrollArea#dmsSettingsScroll { background: transparent; border: none; }
+QScrollArea#dmsSettingsScroll > QWidget > QWidget { background: transparent; }
+QWidget#dmsSettingsPage { background-color: {{BG}}; }
 QFrame#dmsSettingsSidebar {
     background-color: {{SURFACE_CONTAINER}};
     border: none;
