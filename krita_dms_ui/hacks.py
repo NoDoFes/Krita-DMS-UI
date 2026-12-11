@@ -1504,6 +1504,16 @@ class MenuFilter(QObject):
         if (
             etype in (POLISH_EVENT, SHOW_EVENT)
             and isinstance(obj, QListView)
+            and obj.objectName() == "sensorsList"
+        ):
+            # 传感器列表不需要横向滚动；关掉横轴后配合收窄的
+            # item padding，所有选项文字都能直接看到。
+            obj.setHorizontalScrollBarPolicy(SCROLLBAR_ALWAYS_OFF)
+            return False
+
+        if (
+            etype in (POLISH_EVENT, SHOW_EVENT)
+            and isinstance(obj, QListView)
             and obj.objectName() == _PRESET_VIEW_NAME
         ):
             chooser = obj.parentWidget()

@@ -38,7 +38,6 @@ from .settings_ui import (
     read_hidden_tools,
     setup_ui_settings,
 )
-from .brush_editor_ui import BrushEditorUiFilter
 from .styles import build_qss, get_theme_colors
 from .theme_watcher import ThemeWatcher
 from .toolbox_tools import ToolboxToolController
@@ -52,7 +51,6 @@ class DMSModernUIExtension(Extension):
         self.menu_filter = None
         self.menu_animator = None
         self.zoom_filter = None
-        self.brush_editor_filter = None
         self.theme_watcher = None
         # matugen 注入的原始主色；与插件改写后的 Highlight 分开保存
         self._primary = None
@@ -75,7 +73,6 @@ class DMSModernUIExtension(Extension):
         self._install_menu_filter()
         self._install_menu_animator()
         self._install_zoom_filter()
-        self._install_brush_editor_filter()
 
         # 启动时只注入一次全局 QSS（很快，避免拖慢启动）
         self.apply_global_theme()
@@ -115,14 +112,6 @@ class DMSModernUIExtension(Extension):
             return
         self.zoom_filter = ZoomUiFilter(self.app, self.theme_colors)
         self.zoom_filter.install()
-
-    def _install_brush_editor_filter(self):
-        if self.brush_editor_filter is not None or self.app is None:
-            return
-        self.brush_editor_filter = BrushEditorUiFilter(
-            self.app, self.theme_colors
-        )
-        self.brush_editor_filter.install()
 
     def _install_theme_watcher(self):
         """监听 .colors 变化，换壁纸后不再需要重启 Krita。"""
@@ -313,10 +302,6 @@ class DMSModernUIExtension(Extension):
         # 缩放浮层按当前调色板重刷圆角/底色
         if self.zoom_filter is not None:
             self.zoom_filter.refresh()
-
-        # 笔刷编辑器左侧选项列表：替换原生代理，保证锁图标垂直居中
-        if self.brush_editor_filter is not None:
-            self.brush_editor_filter.refresh()
 
         # 「窗口」菜单等构造期创建的菜单可能错过了 Polish，补一遍圆角窗口属性
         patch_menus(self.app)

@@ -89,18 +89,6 @@ KisPresetChooser QListView#ResourceItemview {
     outline: none;
 }
 
-/* 笔刷编辑器左侧选项：行由 DMSBrushOptionDelegate 自绘，view 只留底色。 */
-KisPaintOpSettingsWidget,
-QWidget#KisPaintOpPresetsWidget {
-    background-color: {{BG}};
-}
-KisCategorizedListView {
-    background: transparent;
-    border: none;
-    outline: none;
-    padding: 2px 0px;
-}
-
 /* ====== 停靠窗口 & 标签页 ====== */
 QDockWidget { border: none; margin: 0px; titlebar-close-icon: url(none); titlebar-normal-icon: url(none); }
 QDockWidget::title { background: transparent; padding: 0px; margin: 0px; }
@@ -135,6 +123,28 @@ QTreeView::item:selected, QListView::item:selected, QListWidget::item:selected {
 /* 禁用行必须显式覆盖上面的 color，否则调色板的 Disabled 前景会被盖掉
    （图层样式里的「等高线 / 纹理」就是这种行）。 */
 QTreeView::item:disabled, QListView::item:disabled, QListWidget::item:disabled { color: {{TEXT_DISABLED}}; background-color: transparent; }
+
+/* ====== 笔刷编辑器：压感传感器列表 ======
+   Krita 的 KisMultiSensorsSelector 用普通 QListView#sensorsList，
+   item 之间的间距由 QSS 控制；外面再包一层圆角容器。 */
+QListView#sensorsList {
+    /* 与父面板同色：QListView 的 viewport 不会按圆角裁切背景，
+       同色可以避免四角露出方形底色，只留下圆角描边。 */
+    background-color: {{BG}};
+    border: 1px solid {{BORDER}};
+    border-radius: 10px;
+    padding: 4px 0px;
+    outline: none;
+}
+QListView#sensorsList::item {
+    border-radius: 8px;
+    padding: 7px 4px;
+    margin: 4px 0px;
+    color: {{TEXT}};
+}
+QListView#sensorsList::item:hover:!selected { background-color: {{SURFACE_CONTAINER_HIGH}}; color: {{TEXT}}; }
+QListView#sensorsList::item:selected { background-color: {{PRIMARY_CONTAINER}}; color: {{ON_PRIMARY_CONTAINER}}; }
+QListView#sensorsList::item:disabled { background-color: transparent; color: {{TEXT_DISABLED}}; }
 
 /* ====== 图层行：各列拼接成整行，不使用圆角 ====== */
 NodeView::item,
