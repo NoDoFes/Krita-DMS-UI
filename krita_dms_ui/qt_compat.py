@@ -25,13 +25,24 @@ try:
         QUrl,
     )
     from PyQt6.QtGui import (
+        QBrush,
         QColor,
         QDesktopServices,
+        QFont,
         QFontMetrics,
+        QFontMetricsF,
         QPainter,
         QPainterPath,
         QPalette,
         QPen,
+        QTextBlockFormat,
+        QTextCharFormat,
+        QTextCursor,
+        QTextDocument,
+        QTextFrameFormat,
+        QTextLength,
+        QTextTable,
+        QTextTableCellFormat,
     )
     from PyQt6.QtWidgets import (
         QApplication,
@@ -75,13 +86,24 @@ except ImportError:
         QUrl,
     )
     from PyQt5.QtGui import (
+        QBrush,
         QColor,
         QDesktopServices,
+        QFont,
         QFontMetrics,
+        QFontMetricsF,
         QPainter,
         QPainterPath,
         QPalette,
         QPen,
+        QTextBlockFormat,
+        QTextCharFormat,
+        QTextCursor,
+        QTextDocument,
+        QTextFrameFormat,
+        QTextLength,
+        QTextTable,
+        QTextTableCellFormat,
     )
     from PyQt5.QtWidgets import (
         QApplication,
@@ -162,7 +184,29 @@ STATE_FLAG = QStyle.StateFlag if IS_QT6 else QStyle
 ITEM_USER_ROLE = Qt.ItemDataRole.UserRole if IS_QT6 else Qt.UserRole
 NO_FRAME = QFrame.Shape.NoFrame if IS_QT6 else QFrame.NoFrame
 ALIGN_LEFT = Qt.AlignmentFlag.AlignLeft if IS_QT6 else Qt.AlignLeft
+ALIGN_RIGHT = Qt.AlignmentFlag.AlignRight if IS_QT6 else Qt.AlignRight
 ALIGN_VCENTER = Qt.AlignmentFlag.AlignVCenter if IS_QT6 else Qt.AlignVCenter
+
+# ---- QTextDocument：NodeToolTip 预览卡片排版 ----
+TEXT_LENGTH_TYPE = QTextLength.Type if IS_QT6 else QTextLength
+BORDER_STYLE = QTextFrameFormat.BorderStyle if IS_QT6 else QTextFrameFormat
+LINE_HEIGHT_PROPORTIONAL = (
+    QTextBlockFormat.LineHeightTypes.ProportionalHeight.value
+    if IS_QT6
+    else QTextBlockFormat.ProportionalHeight
+)
+FONT_SPACING = QFont.SpacingType if IS_QT6 else QFont
+BLOCK_UNDER_CURSOR = (
+    QTextCursor.SelectionType.BlockUnderCursor
+    if IS_QT6
+    else QTextCursor.BlockUnderCursor
+)
+END_OF_BLOCK = (
+    QTextCursor.MoveOperation.EndOfBlock if IS_QT6 else QTextCursor.EndOfBlock
+)
+KEEP_ANCHOR = (
+    QTextCursor.MoveMode.KeepAnchor if IS_QT6 else QTextCursor.KeepAnchor
+)
 
 ANTIALIASING = QPainter.RenderHint.Antialiasing if IS_QT6 else QPainter.Antialiasing
 SMOOTH_PIXMAP = (

@@ -9,7 +9,7 @@
 设置菜单在 ``settings_ui.py``，动画在 ``menu_animation.py``。
 """
 
-__version__ = "1.0.3"
+__version__ = "1.0.4"
 
 from krita import Extension, Krita
 
@@ -19,6 +19,8 @@ from .hacks import (
     inherit_app_palette,
     patch_angle_spinbox,
     patch_layer_editor,
+    patch_menus,
+    patch_node_tooltips,
     patch_welcome_page,
     patch_workspace_chooser,
 )
@@ -255,8 +257,12 @@ class DMSModernUIExtension(Extension):
         # 样式菜单会换掉代理样式，顺便确认勾选控件仍由我们自绘
         ensure_indicator_style(colors, self.app)
 
+        # 「窗口」菜单等构造期创建的菜单可能错过了 Polish，补一遍圆角窗口属性
+        patch_menus(self.app)
+
         for win in Krita.instance().windows():
             qwin = win.qwindow()
+            patch_node_tooltips(qwin)
             patch_welcome_page(qwin, colors)
             patch_workspace_chooser(qwin, colors)
             patch_angle_spinbox(qwin)

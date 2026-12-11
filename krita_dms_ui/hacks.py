@@ -22,9 +22,15 @@ from .qt_compat import (
     ALIGN_LEFT,
     ALIGN_VCENTER,
     ANTIALIASING,
+    BLOCK_UNDER_CURSOR,
+    BORDER_STYLE,
     COLOR_ROLE,
+    END_OF_BLOCK,
+    FONT_SPACING,
     FRAMELESS_WINDOW_HINT,
     ITEM_USER_ROLE,
+    KEEP_ANCHOR,
+    LINE_HEIGHT_PROPORTIONAL,
     NO_BRUSH,
     NO_DROP_SHADOW_WINDOW_HINT,
     NO_FOCUS,
@@ -44,17 +50,21 @@ from .qt_compat import (
     STATE_FLAG,
     STRONG_FOCUS,
     TEXT_BESIDE_ICON,
+    TEXT_LENGTH_TYPE,
     WA_NO_SYSTEM_BACKGROUND,
     WA_STYLED_BACKGROUND,
     WA_TRANSLUCENT_BACKGROUND,
     WA_TRANSPARENT_FOR_MOUSE,
     QApplication,
+    QBrush,
     QCheckBox,
     QColor,
     QDesktopServices,
     QDialog,
     QDoubleSpinBox,
+    QFont,
     QFontMetrics,
+    QFontMetricsF,
     QLabel,
     QListView,
     QListWidget,
@@ -72,6 +82,13 @@ from .qt_compat import (
     QStyledItemDelegate,
     QStyleOptionButton,
     QStyleOptionViewItem,
+    QTextBlockFormat,
+    QTextCharFormat,
+    QTextCursor,
+    QTextDocument,
+    QTextLength,
+    QTextTable,
+    QTextTableCellFormat,
     QToolButton,
     QUrl,
     QWidget,
@@ -645,6 +662,7 @@ _COMPOSITE_ROW_RADIUS = 6
 _COMPOSITE_ROW_MARGIN = 2
 _COMPOSITE_MAX_VISIBLE_ITEMS = 14
 _COMPOSITE_HEADER_HEIGHT = 28
+_MENU_CHROME_PROPERTY = "dms_polished"
 _composite_delegates = {}
 
 
@@ -840,11 +858,324 @@ def _set_regular_font(widget):
         widget.setFont(font)
 
 
+_NODE_TOOLTIP_CLASS = "NodeToolTip"
+_NODE_TOOLTIP_STYLE_KEY = "dms_node_tooltip_style_key"
+_NODE_TOOLTIP_PAINTING = "dms_node_tooltip_painting"
+_NODE_TOOLTIP_RADIUS = 12
+_NODE_TOOLTIP_ROW_PADDING = 3.0
+_NODE_TOOLTIP_LABEL_GAP = 10.0
+_NODE_TOOLTIP_LINE_HEIGHT = 120
+_NODE_TOOLTIP_LABEL_COLON = (":", "：")
+
+
+def _node_tooltip_style_key(colors):
+    """主题签名：换主题后重排一次，颜色全部来自语义 token。"""
+    return (
+        colors["TEXT"],
+        colors["ON_SURFACE_VARIANT"],
+        colors["OUTLINE_VARIANT"],
+        colors["SURFACE_CONTAINER_HIGH"],
+        colors["BORDER"],
+    )
+
+
+def _node_tooltip_tables(frame):
+    for child in frame.childFrames():
+        if isinstance(child, QTextTable):
+            yield child
+        yield from _node_tooltip_tables(child)
+
+
+def _node_tooltip_cell_text(cell):
+    return cell.firstCursorPosition().block().text()
+
+
+def _node_tooltip_split_label(text):
+    """把 Krita 的 “标签:” 拆成正文与冒号，冒号参与列宽计算。"""
+    label = text.rstrip()
+    if label.endswith(_NODE_TOOLTIP_LABEL_COLON):
+        body, colon = label[:-1].rstrip(), label[-1]
+        # 中文标签用全角冒号，和两侧文字的重心更一致
+        if colon == ":" and any("\u4e00" <= char <= "\u9fff" for char in body):
+            colon = "："
+        return body, colon
+    return label, ""
+
+
+def _node_tooltip_metadata_tables(tables):
+    metadata = [
+        table
+        for table in tables
+        if table.columns() == 2 and table.rows() > 2
+    ]
+    if not metadata:
+        return None, None
+
+    table = max(metadata, key=lambda candidate: candidate.rows())
+    start = table.firstPosition()
+    outer = None
+    for candidate in tables:
+        if candidate.columns() != 2 or candidate.rows() != 1:
+            continue
+        cell = candidate.cellAt(0, 1)
+        first = cell.firstCursorPosition().position()
+        last = cell.lastCursorPosition().position()
+        if first <= start <= last:
+            outer = candidate
+            break
+    return table, outer
+
+
+def _node_tooltip_reset_cell(cell, block_format):
+    cursor = cell.firstCursorPosition()
+    cursor.movePosition(END_OF_BLOCK, KEEP_ANCHOR)
+    cursor.removeSelectedText()
+    cursor.setBlockFormat(block_format)
+    return cursor
+
+
+def _node_tooltip_block_format(alignment):
+    block_format = QTextBlockFormat()
+    block_format.setAlignment(alignment)
+    block_format.setLeftMargin(0.0)
+    block_format.setRightMargin(0.0)
+    block_format.setTopMargin(0.0)
+    block_format.setBottomMargin(0.0)
+    block_format.setLineHeight(
+        _NODE_TOOLTIP_LINE_HEIGHT,
+        LINE_HEIGHT_PROPORTIONAL,
+    )
+    return block_format
+
+
+def _node_tooltip_pad_cell(cell, top=0.0, bottom=0.0, left=0.0, right=0.0):
+    # PyQt 把 QTextTableCell.format() 暴露成 QTextCharFormat，读不到 padding，
+    # 所以这里直接构造 QTextTableCellFormat 写入；Krita 本身不设置单元格格式。
+    cell_format = QTextTableCellFormat()
+    cell_format.setTopPadding(top)
+    cell_format.setBottomPadding(bottom)
+    cell_format.setLeftPadding(left)
+    cell_format.setRightPadding(right)
+    cell.setFormat(cell_format)
+    return cell_format
+
+
+def _style_node_tooltip_document(document, colors):
+    """把 Krita 生成的预览文档重排成 M3 键值列表。"""
+    key = _node_tooltip_style_key(colors)
+    if document.property(_NODE_TOOLTIP_STYLE_KEY) == key:
+        return
+
+    text_color = QColor(colors["TEXT"])
+    label_color = QColor(colors["ON_SURFACE_VARIANT"])
+    # 预览卡片比普通 tooltip 大，正文收在 10pt，标题保持原字号形成层级。
+    font = QFont(document.defaultFont())
+    if font.pointSizeF() > 10.0:
+        font.setPointSizeF(10.0)
+    metrics = QFontMetricsF(font)
+
+    tables = list(_node_tooltip_tables(document.rootFrame()))
+    table, outer = _node_tooltip_metadata_tables(tables)
+
+    # 先用当前布局量出右单元格可用宽度，再动格式；
+    # 表格原本按内容收缩，这里借文档宽度把它铺到右栏。
+    available = 0.0
+    base_width = 0.0
+    image_height = 0.0
+    thumbnail = None
+    if table is not None:
+        document.size()
+        rect = document.documentLayout().frameBoundingRect(table)
+        base_width = rect.width()
+        text_width = document.textWidth()
+        if text_width > 0:
+            available = text_width - rect.left() - 2.0
+        for candidate in tables:
+            if candidate.columns() == 1 and candidate.rows() == 1:
+                thumbnail = candidate
+                image_height = document.documentLayout().frameBoundingRect(
+                    candidate
+                ).height()
+                break
+    available = max(available, base_width)
+
+    # 标题：Krita 用 <h3 align="center">，改成左对齐的弱标题
+    title = document.firstBlock()
+    if title.isValid() and title.text():
+        cursor = QTextCursor(title)
+        cursor.select(BLOCK_UNDER_CURSOR)
+        block_format = cursor.blockFormat()
+        block_format.setAlignment(ALIGN_LEFT)
+        block_format.setTopMargin(0.0)
+        block_format.setBottomMargin(10.0)
+        cursor.setBlockFormat(block_format)
+        title_format = QTextCharFormat()
+        title_format.setFontWeight(600)
+        title_format.setForeground(text_color)
+        cursor.mergeCharFormat(title_format)
+
+    # 缩略图外框：保留 Krita 的 1px 描边，换成 outline-variant
+    for candidate in tables:
+        if candidate.columns() != 1 or candidate.rows() != 1:
+            continue
+        frame_format = candidate.format()
+        frame_format.setBorder(1.0)
+        frame_format.setBorderBrush(QBrush(QColor(colors["OUTLINE_VARIANT"])))
+        frame_format.setBorderStyle(BORDER_STYLE.BorderStyle_Solid)
+        candidate.setFormat(frame_format)
+
+    if table is None:
+        document.setProperty(_NODE_TOOLTIP_STYLE_KEY, key)
+        return
+
+    labels = []
+    values = []
+    max_label = 0.0
+    max_value = 0.0
+    for row in range(table.rows()):
+        label, colon = _node_tooltip_split_label(
+            _node_tooltip_cell_text(table.cellAt(row, 0))
+        )
+        value = _node_tooltip_cell_text(table.cellAt(row, 1))
+        labels.append((label, colon))
+        values.append(value)
+        max_label = max(max_label, metrics.horizontalAdvance(label + colon))
+        max_value = max(max_value, metrics.horizontalAdvance(value))
+
+    label_width = max_label + 2.0
+    if available <= 0.0:
+        available = label_width + _NODE_TOOLTIP_LABEL_GAP + max_value + 24.0
+    if label_width + 24.0 > available:
+        label_width = max(40.0, available - 24.0)
+    value_width = min(
+        max_value + 2.0 + _NODE_TOOLTIP_LABEL_GAP,
+        max(24.0, available - label_width),
+    )
+
+    table_format = table.format()
+    table_format.setColumnWidthConstraints(
+        [
+            QTextLength(TEXT_LENGTH_TYPE.FixedLength, label_width),
+            QTextLength(TEXT_LENGTH_TYPE.FixedLength, value_width),
+        ]
+    )
+    table_format.setCellPadding(0.0)
+    table_format.setCellSpacing(0.0)
+    table_format.setBorder(0.0)
+    table.setFormat(table_format)
+
+    label_char = QTextCharFormat()
+    label_char.setFont(font)
+    label_char.setForeground(label_color)
+    label_char.setFontLetterSpacingType(FONT_SPACING.AbsoluteSpacing)
+
+    value_char = QTextCharFormat()
+    value_char.setFont(font)
+    value_char.setForeground(text_color)
+
+    for row, (label, colon) in enumerate(labels):
+        label_cell = table.cellAt(row, 0)
+        _node_tooltip_pad_cell(label_cell, _NODE_TOOLTIP_ROW_PADDING, _NODE_TOOLTIP_ROW_PADDING)
+        cursor = _node_tooltip_reset_cell(
+            label_cell, _node_tooltip_block_format(ALIGN_LEFT)
+        )
+
+        # 中文短标签在字符之间补字距，让冒号对齐到同一列；
+        # 最后一个字符不加字距，冒号才会贴着文字。拉丁标签不拆字距。
+        distribute = any("\u4e00" <= char <= "\u9fff" for char in label)
+        gaps = max(1, len(label) - 1)
+        extra = max(0.0, label_width - 2.0 - metrics.horizontalAdvance(label + colon))
+        spacing = extra / gaps if distribute else 0.0
+        for index, char in enumerate(label):
+            char_format = QTextCharFormat(label_char)
+            if distribute and index < len(label) - 1:
+                char_format.setFontLetterSpacing(spacing)
+            cursor.insertText(char, char_format)
+        if colon:
+            cursor.insertText(colon, label_char)
+
+        value_cell = table.cellAt(row, 1)
+        value = values[row] if row < len(values) else ""
+        _node_tooltip_pad_cell(
+            value_cell,
+            _NODE_TOOLTIP_ROW_PADDING,
+            _NODE_TOOLTIP_ROW_PADDING,
+            _NODE_TOOLTIP_LABEL_GAP,
+        )
+        value_cursor = _node_tooltip_reset_cell(
+            value_cell, _node_tooltip_block_format(ALIGN_LEFT)
+        )
+        value_cursor.insertText(value, value_char)
+
+    # 属性区压紧后相对缩略图垂直居中
+    if thumbnail is None or outer is None or image_height <= 0.0:
+        document.setProperty(_NODE_TOOLTIP_STYLE_KEY, key)
+        return
+    document.size()  # 强制重新布局，读取新高度
+    table_height = document.documentLayout().frameBoundingRect(table).height()
+    offset = max(0.0, (image_height - table_height) / 2.0)
+    if offset <= 0.0:
+        document.setProperty(_NODE_TOOLTIP_STYLE_KEY, key)
+        return
+    cell = outer.cellAt(0, 1)
+    cell_format = QTextTableCellFormat()
+    cell_format.setTopPadding(offset)
+    cell.setFormat(cell_format)
+    document.setProperty(_NODE_TOOLTIP_STYLE_KEY, key)
+
+
+def patch_node_tooltips(qwin):
+    """在 NodeToolTip 原生窗口创建前打开透明背景，圆角才不会有方角垫片。"""
+    for widget in qwin.findChildren(QWidget):
+        if widget.metaObject().className() != _NODE_TOOLTIP_CLASS:
+            continue
+        if not widget.testAttribute(WA_TRANSLUCENT_BACKGROUND):
+            widget.setAttribute(WA_TRANSLUCENT_BACKGROUND, True)
+
+
+def _apply_menu_chrome(menu):
+    """去掉 QMenu 原生窗口的方框：半透明背景 + 无边框 + 无系统阴影。
+
+    ``WA_TranslucentBackground`` 必须在原生窗口创建前设置。先设 window
+    flags 有时会顺手把窗口建出来，属性再设就晚了，所以顺序不能反。
+    """
+    if menu.property(_MENU_CHROME_PROPERTY):
+        return
+    menu.setProperty(_MENU_CHROME_PROPERTY, True)
+    menu.setAttribute(WA_TRANSLUCENT_BACKGROUND, True)
+    # 原生窗口已经建过时，只设属性不会生效；先摘掉 Frameless 再装回去，
+    # 让 Qt 在建下一次显示时用新的窗口属性重建 surface。
+    if menu.windowHandle() is not None and not menu.isVisible():
+        menu.setWindowFlags(menu.windowFlags() & ~FRAMELESS_WINDOW_HINT)
+    menu.setWindowFlags(
+        menu.windowFlags()
+        | FRAMELESS_WINDOW_HINT
+        | NO_DROP_SHADOW_WINDOW_HINT
+    )
+
+
+def patch_menus(app=None):
+    """补一遍已存在、但没等到 Polish 的菜单。
+
+    Krita 的「窗口」菜单是构造期手动创建的 KActionMenu，可能在插件装好
+    过滤器之前就完成 polish，之后不再收到 Polish 事件；只靠事件过滤器
+    会漏掉它，菜单底部就会露出原生窗口的方角背景。
+    """
+    app = app or QApplication.instance()
+    if app is None:
+        return
+    for widget in app.allWidgets():
+        if not isinstance(widget, QMenu) or widget.isVisible():
+            continue
+        _apply_menu_chrome(widget)
+
+
 class MenuFilter(QObject):
-    """全局事件过滤器：菜单、混合模式弹窗与配置对话框的 M3 修补。
+    """全局事件过滤器：菜单、混合模式弹窗、NodeToolTip 与配置对话框的 M3 修补。
 
     只处理低频的 Polish / Show 事件；混合模式弹窗通过宿主类名限定范围，
-    不影响笔刷预设列表等复用分类视图的界面。
+    不影响笔刷预设列表等复用分类视图的界面。``NodeToolTip`` 按类名接管
+    paint，才能画出圆角面板并重排右侧键值文字。
     """
 
     def __init__(self, app=None, colors_provider=None):
@@ -856,6 +1187,15 @@ class MenuFilter(QObject):
 
     def eventFilter(self, obj, event):
         etype = event.type()
+
+        if etype in (POLISH_EVENT, SHOW_EVENT, PAINT_EVENT) and (
+            obj.metaObject().className() == _NODE_TOOLTIP_CLASS
+        ):
+            if etype in (POLISH_EVENT, SHOW_EVENT):
+                if not obj.testAttribute(WA_TRANSLUCENT_BACKGROUND):
+                    obj.setAttribute(WA_TRANSLUCENT_BACKGROUND, True)
+                return False
+            return self._paint_node_tooltip(obj)
 
         if etype in (POLISH_EVENT, SHOW_EVENT):
             if obj.metaObject().className() == "QComboBoxPrivateContainer":
@@ -869,9 +1209,60 @@ class MenuFilter(QObject):
         if etype != POLISH_EVENT or not isinstance(obj, QMenu):
             return False
 
-        self._fix_window_chrome(obj)
         self._restore_embedded_text(obj)
+        _apply_menu_chrome(obj)
         return False
+
+    def _paint_node_tooltip(self, tooltip):
+        """NodeToolTip 是 Krita 自绘 QFrame：接管 paint 才能圆角、去黑框。"""
+        if self.colors_provider is None:
+            return False
+        if tooltip.property(_NODE_TOOLTIP_PAINTING):
+            return True
+
+        document = tooltip.findChild(QTextDocument)
+        if document is None:
+            return False
+
+        colors = self.colors_provider()
+        if colors is None:
+            return False
+
+        tooltip.setProperty(_NODE_TOOLTIP_PAINTING, True)
+        try:
+            _style_node_tooltip_document(document, colors)
+
+            painter = QPainter(tooltip)
+            if not painter.isActive():
+                return False
+
+            rect = QRectF(tooltip.rect())
+            panel = rect.adjusted(0.5, 0.5, -0.5, -0.5)
+            radius = float(_NODE_TOOLTIP_RADIUS)
+            painter.setRenderHint(ANTIALIASING, True)
+
+            painter.setPen(NO_PEN)
+            painter.setBrush(QColor(colors["SURFACE_CONTAINER_HIGH"]))
+            painter.drawRoundedRect(panel, radius, radius)
+
+            content_path = QPainterPath()
+            content_path.addRoundedRect(
+                rect.adjusted(1.0, 1.0, -1.0, -1.0),
+                radius - 1.0,
+                radius - 1.0,
+            )
+            painter.save()
+            painter.setClipPath(content_path)
+            document.drawContents(painter, rect)
+            painter.restore()
+
+            painter.setPen(QPen(QColor(colors["BORDER"]), 1.0))
+            painter.setBrush(NO_BRUSH)
+            painter.drawRoundedRect(panel, radius, radius)
+            painter.end()
+            return True
+        finally:
+            tooltip.setProperty(_NODE_TOOLTIP_PAINTING, False)
 
     def _style_composite_popup(self, popup):
         if self.colors_provider is None:
@@ -914,18 +1305,6 @@ class MenuFilter(QObject):
             break
 
     # ---- 去黑边 --------------------------------------------------------
-
-    @staticmethod
-    def _fix_window_chrome(menu):
-        if menu.property("dms_polished"):
-            return
-        menu.setProperty("dms_polished", True)
-        menu.setWindowFlags(
-            menu.windowFlags()
-            | FRAMELESS_WINDOW_HINT
-            | NO_DROP_SHADOW_WINDOW_HINT
-        )
-        menu.setAttribute(WA_TRANSLUCENT_BACKGROUND, True)
 
     # ---- 内嵌控件文字 --------------------------------------------------
 

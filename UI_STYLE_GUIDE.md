@@ -7,15 +7,16 @@
 | 区域 | DMS UI 样式 | 仍由 Krita/Qt 原生控制 |
 | --- | --- | --- |
 | 菜单栏、工具栏、菜单、提示气泡、Dock/标签页、按钮 | 全局 M3 QSS：语义色、圆角、悬停/选中状态层；菜单使用独立的 surface 和菜单项间距。见 [`MODERN_QSS`](krita_dms_ui/styles.py:16)。 | 菜单动作、快捷键、排列和打开/关闭行为。 |
-| 普通列表/树/配置页列表 | `QTreeView`、`QListView`、`QListWidget` 的通用背景、行圆角与选中/悬停颜色；配置对话框打开时继承应用调色板，左侧列表另有紧凑间距。见 [`styles.py`](krita_dms_ui/styles.py:94) 与 [`MenuFilter`](krita_dms_ui/hacks.py:834)。 | 列表数据、排序、展开/折叠和大多数原生 delegate。图层 `NodeView` 的行角保持方角；活动图层的字重仍由 Krita 原生模型控制。 |
+| 图层缩略图悬浮预览（`NodeToolTip`） | 由 `MenuFilter` 按类名定向接管 paint：自绘 surface-high 圆角面板与 outline，标题左对齐，右侧键值两栏重排（标签按字距分摊、冒号与数值对齐、相对缩略图垂直居中）。见 [`patch_node_tooltips()`](krita_dms_ui/hacks.py:1126) 与 [`_style_node_tooltip_document()`](krita_dms_ui/hacks.py:962)。 | 缩略图、图层属性内容和显示/隐藏时机仍由 Krita 的 `NodeToolTip` 生成；插件只改绘制与文字排版，且不套用普通 `QToolTip` 规则。 |
+| 普通列表/树/配置页列表 | `QTreeView`、`QListView`、`QListWidget` 的通用背景、行圆角与选中/悬停颜色；配置对话框打开时继承应用调色板，左侧列表另有紧凑间距。见 [`styles.py`](krita_dms_ui/styles.py:94) 与 [`MenuFilter`](krita_dms_ui/hacks.py:1169)。 | 列表数据、排序、展开/折叠和大多数原生 delegate。图层 `NodeView` 的行角保持方角；活动图层的字重仍由 Krita 原生模型控制。 |
 | 输入框与普通下拉框 | 全局控件 QSS 管理底色、边框、焦点和弹出列表；语义色由当前 `QPalette` 转成 token。见 [`styles.py`](krita_dms_ui/styles.py:144) 与 [`get_theme_colors()`](krita_dms_ui/styles.py:335)。 | 下拉选项、编辑逻辑及未单独修补的控件绘制。 |
-| 混合模式弹窗（图层面板、工具栏、图层属性与图层样式） | 只对 `KisCompositeOpComboBox` 弹窗局部套 M3 面板、列表行与分类标题；悬停统一用中性 `ACTIVE_BG` + `TEXT`，未悬停的当前项才用 `PRIMARY_CONTAINER`。view、viewport 和绘制选项都会归一为常规字重；面板最多显示 14 项。入口见 [`MenuFilter`](krita_dms_ui/hacks.py:834)，绘制见 [`_CompositeCategoryDelegate`](krita_dms_ui/hacks.py:695)。 | 模式名称、收藏勾选、警告图标、禁用状态、分类折叠和键盘/鼠标选择仍交给 Krita 的 model 与原 delegate；wrapper 只接管分类标题和字重。 |
+| 混合模式弹窗（图层面板、工具栏、图层属性与图层样式） | 只对 `KisCompositeOpComboBox` 弹窗局部套 M3 面板、列表行与分类标题；悬停统一用中性 `ACTIVE_BG` + `TEXT`，未悬停的当前项才用 `PRIMARY_CONTAINER`。view、viewport 和绘制选项都会归一为常规字重；面板最多显示 14 项。入口见 [`MenuFilter`](krita_dms_ui/hacks.py:1169)，绘制见 [`_CompositeCategoryDelegate`](krita_dms_ui/hacks.py:713)。 | 模式名称、收藏勾选、警告图标、禁用状态、分类折叠和键盘/鼠标选择仍交给 Krita 的 model 与原 delegate；wrapper 只接管分类标题和字重。 |
 | 图层样式效果列表 / 样式库列表 | 通过通用列表、下拉框和勾选控件规则获得 M3 外观；没有替换它们的模型或业务逻辑。 | 效果种类、样式数据、复选状态及对话框布局。 |
-| 欢迎页 | 最近文件、社区链接和开始创作按钮使用局部 M3 行/卡片样式。见 [`patch_welcome_page()`](krita_dms_ui/hacks.py:201)。 | 链接文字、URL 和图标仍从 Krita 控件读取；整行按钮由插件创建并接管点击。原控件只隐藏保留，以便 Krita 更新图标和翻译。 |
-| 工作区选择弹窗 | 局部 M3 圆角面板和列表状态层，避免影响其他 `KisPopupButtonFrame`。见 [`_style_workspace_chooser()`](krita_dms_ui/hacks.py:537)。 | 工作区名称、资源数据、按钮及选择/保存逻辑。 |
-| 图层重命名 / 画布角度框 | 重命名框局部调整底色、描边和文字内边距，并给树分支加引导线覆盖层；角度框只收紧 padding，SpinBox 箭头由 SVG 按主题着色。见 [`patch_layer_editor()`](krita_dms_ui/hacks.py:589)、[`patch_angle_spinbox()`](krita_dms_ui/hacks.py:619)、[`styles.py`](krita_dms_ui/styles.py:205) 和 [`icons.py`](krita_dms_ui/icons.py:23)。 | 图层行内容、选择模型、角度值和编辑行为仍由 Krita 控制。 |
-| 复选框、单选框 | `IndicatorStyle` 自绘 M3 指示器；文字与间距仍由全局 QSS 管理。见 [`IndicatorStyle`](krita_dms_ui/hacks.py:1004)。 | 勾选状态、信号和表单逻辑。 |
-| 滚动条与弹出动画 | 滚动条使用全局 QSS；菜单、ComboBox 弹窗和 tooltip 的淡入由 [`MenuAnimator`](krita_dms_ui/menu_animation.py:296) 管理。 | 滚动内容和弹窗交互；动画受 DMS 动效设置约束。 |
+| 欢迎页 | 最近文件、社区链接和开始创作按钮使用局部 M3 行/卡片样式。见 [`patch_welcome_page()`](krita_dms_ui/hacks.py:219)。 | 链接文字、URL 和图标仍从 Krita 控件读取；整行按钮由插件创建并接管点击。原控件只隐藏保留，以便 Krita 更新图标和翻译。 |
+| 工作区选择弹窗 | 局部 M3 圆角面板和列表状态层，避免影响其他 `KisPopupButtonFrame`。见 [`_style_workspace_chooser()`](krita_dms_ui/hacks.py:555)。 | 工作区名称、资源数据、按钮及选择/保存逻辑。 |
+| 图层重命名 / 画布角度框 | 重命名框局部调整底色、描边和文字内边距，并给树分支加引导线覆盖层；角度框只收紧 padding，SpinBox 箭头由 SVG 按主题着色。见 [`patch_layer_editor()`](krita_dms_ui/hacks.py:607)、[`patch_angle_spinbox()`](krita_dms_ui/hacks.py:637)、[`styles.py`](krita_dms_ui/styles.py:205) 和 [`icons.py`](krita_dms_ui/icons.py:23)。 | 图层行内容、选择模型、角度值和编辑行为仍由 Krita 控制。 |
+| 复选框、单选框 | `IndicatorStyle` 自绘 M3 指示器；文字与间距仍由全局 QSS 管理。见 [`IndicatorStyle`](krita_dms_ui/hacks.py:1388)。 | 勾选状态、信号和表单逻辑。 |
+| 滚动条与弹出动画 | 滚动条使用全局 QSS；菜单、ComboBox 弹窗和普通 `QLabel` tooltip 的淡入由 [`MenuAnimator`](krita_dms_ui/menu_animation.py:296) 管理。 | 滚动内容和弹窗交互；动画受 DMS 动效设置约束。`NodeToolTip` 是 Krita 自绘的 `QFrame`，不走这条 tooltip 动画规则。 |
 
 ## 有意保留的原生区域
 
