@@ -93,6 +93,7 @@ def _parse_zoom_text(text):
 
 
 def _format_zoom(parsed, value):
+    # 只用纯数字，不套 QLocale 的千位分隔符（4000.0，而不是 4,000.0）
     number = f"{value:.{parsed['decimals']}f}"
     if parsed["decimal"] == ",":
         number = number.replace(".", ",")
@@ -114,16 +115,23 @@ class ZoomLabelAnimator(QObject):
 
         text = label.text()
         parsed = _parse_zoom_text(text)
-        self._last_text = text
-        self._last_written = text
+        # 统一用插件自己的数字格式：Krita 的 QLocale 会输出 4,000.0，
+        # 这里始终按纯数字 4000.0 显示，避免动画结束又写回逗号。
+        initial_text = (
+            _format_zoom(parsed, parsed["value"]) if parsed is not None else text
+        )
+        self._last_text = initial_text
+        self._last_written = initial_text
         self._last_value = parsed["value"] if parsed is not None else None
         self._start = None
         self._target = None
-        self._target_text = text
+        self._target_text = initial_text
         self._target_parsed = None
         self._elapsed = 0
         self._setting = False
 
+        if initial_text != text:
+            label.setText(initial_text)
         label.installEventFilter(self)
 
     def eventFilter(self, obj, event):
@@ -162,21 +170,25 @@ class ZoomLabelAnimator(QObject):
             self._last_value = None
             return
 
+        target_text = _format_zoom(parsed, parsed["value"])
+
         if self._last_value is None:
-            self._last_text = text
-            self._last_written = text
+            self._last_text = target_text
+            self._last_written = target_text
             self._last_value = parsed["value"]
+            if target_text != text:
+                self._write(target_text, parsed["value"])
             return
 
         if abs(parsed["value"] - self._last_value) < 0.05:
             # 只是小数位/格式变化，不启动动画
-            self._target_text = text
+            self._target_text = target_text
             self._finish(parsed)
             return
 
         self._start = self._last_value
         self._target = parsed["value"]
-        self._target_text = text
+        self._target_text = target_text
         self._target_parsed = parsed
         self._elapsed = 0
         # 当前这一帧先画旧值，避免 Krita 先闪一下目标值再倒回来
