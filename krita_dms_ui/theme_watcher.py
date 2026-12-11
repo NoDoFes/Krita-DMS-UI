@@ -132,6 +132,85 @@ def _pick(section, key, fallback):
     return _parse_color(section.get(key)) or fallback
 
 
+def _srgb_to_linear(value):
+    value /= 255.0
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def _linear_to_srgb(value):
+    value = max(0.0, min(1.0, value))
+    return 12.92 * value if value <= 0.0031308 else 1.055 * value ** (1 / 2.4) - 0.055
+
+
+def _scale_luma(color, factor):
+    """按线性亮度缩放颜色，近似 KColorUtils::darken/lighten 的 HCY 路径。"""
+    return QColor(
+        *[
+            round(255 * _linear_to_srgb(_srgb_to_linear(channel) * factor))
+            for channel in (color.red(), color.green(), color.blue())
+        ],
+        color.alpha(),
+    )
+
+
+def _disabled_effects(ini):
+    """解析 ``[ColorEffects:Disabled]``；缺省值与 KColorScheme 一致。"""
+    section = ini.get("ColorEffects:Disabled", {})
+    if str(section.get("Enable", "true")).strip().lower() in ("false", "0"):
+        return None
+
+    def number(key, default):
+        try:
+            return float(section.get(key, default))
+        except (TypeError, ValueError):
+            return default
+
+    return {
+        "intensity": int(number("IntensityEffect", 2)),
+        "intensity_amount": number("IntensityAmount", 0.10),
+        "color": int(number("ColorEffect", 0)),
+        "color_amount": number("ColorAmount", 0.0),
+        "color_target": _parse_color(section.get("Color", "")) or QColor(56, 56, 56),
+        "contrast": int(number("ContrastEffect", 1)),
+        "contrast_amount": number("ContrastAmount", 0.65),
+    }
+
+
+def _disabled_foreground(foreground, background, effects):
+    """复刻 KColorScheme::StateEffects 的禁用态前景推导。
+
+    顺序与 KDE 一致：ContrastFade → ColorEffect → IntensityEffect。
+    主题里的标准值是 65% 淡向背景 + 10% 压暗，比简单按比例混色更暗。
+    """
+    if effects is None:
+        return QColor(foreground)
+
+    color = QColor(foreground)
+    amount = max(0.0, min(1.0, effects["contrast_amount"]))
+    if effects["contrast"] in (1, 2):  # ContrastFade / ContrastTint
+        color = _mix(color, background, 1.0 - amount)
+
+    color_amount = max(0.0, min(1.0, effects["color_amount"]))
+    if effects["color"] == 1:  # ColorDesaturate
+        color = QColor.fromHsv(
+            color.hue(),
+            round(color.saturation() * (1.0 - color_amount)),
+            color.value(),
+            color.alpha(),
+        )
+    elif effects["color"] in (2, 3):  # ColorFade / ColorTint
+        color = _mix(color, effects["color_target"], 1.0 - color_amount)
+
+    intensity = max(0.0, min(1.0, effects["intensity_amount"]))
+    if effects["intensity"] == 1:  # IntensityShade
+        color = _scale_luma(color, 1.0 + intensity)
+    elif effects["intensity"] == 2:  # IntensityDarken
+        color = _scale_luma(color, 1.0 - intensity)
+    elif effects["intensity"] == 3:  # IntensityLighten
+        color = _scale_luma(color, 1.0 + intensity)
+    return color
+
+
 def read_palette(path, base_palette=None):
     """把 ``.colors`` 转成 QPalette；文件无效时返回 None。
 
@@ -186,7 +265,9 @@ def read_palette(path, base_palette=None):
         for role, color in active.items():
             palette.setColor(group, role, color)
 
-    # Disabled 组：背景不变，前景压暗（近似 KColorScheme 的 disabled effect）
+    # Disabled 组：背景不变，前景按 [ColorEffects:Disabled] 推导，
+    # 与 KColorScheme / 原生 Krita 的禁用态亮度保持一致。
+    effects = _disabled_effects(ini)
     disabled = dict(active)
     for role in (
         COLOR_ROLE.WindowText,
@@ -202,7 +283,7 @@ def read_palette(path, base_palette=None):
             COLOR_ROLE.HighlightedText: selection_bg,
             COLOR_ROLE.ToolTipText: tooltip_bg,
         }[role]
-        disabled[role] = _mix(active[role], background, 0.45)
+        disabled[role] = _disabled_foreground(active[role], background, effects)
     for role, color in disabled.items():
         palette.setColor(COLOR_GROUP.Disabled, role, color)
 

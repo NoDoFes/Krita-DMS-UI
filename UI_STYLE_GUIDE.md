@@ -7,6 +7,7 @@
 | 区域 | DMS UI 样式 | 仍由 Krita/Qt 原生控制 |
 | --- | --- | --- |
 | 菜单栏、工具栏、菜单、提示气泡、Dock/标签页、按钮 | 全局 M3 QSS：语义色、圆角、悬停/选中状态层；菜单使用独立的 surface 和菜单项间距。见 [`MODERN_QSS`](krita_dms_ui/styles.py:16)。 | 菜单动作、快捷键、排列和打开/关闭行为。 |
+| DMS UI 设置窗口 | 独立 `QDialog`：左侧 `QListWidget` 分类、右侧 `QStackedWidget` 页面、卡片式分组、两列工具勾选、搜索和底部操作按钮；沿用全局 QSS 的语义色与圆角。见 [`settings_dialog.py`](krita_dms_ui/settings_dialog.py:1) 与 [`styles.py`](krita_dms_ui/styles.py:268)。 | 设置项内容、`kritarc` 持久化和应用时机由插件自己的 `settings_ui.py` 控制；Krita 仍负责顶部菜单、Toolbox 和动画的实际行为。 |
 | 图层缩略图悬浮预览（`NodeToolTip`） | 由 `MenuFilter` 按类名定向接管 paint：自绘 surface-high 圆角面板与 outline，标题左对齐，右侧键值两栏重排（标签按字距分摊、冒号与数值对齐、相对缩略图垂直居中）。见 [`patch_node_tooltips()`](krita_dms_ui/hacks.py:1126) 与 [`_style_node_tooltip_document()`](krita_dms_ui/hacks.py:962)。 | 缩略图、图层属性内容和显示/隐藏时机仍由 Krita 的 `NodeToolTip` 生成；插件只改绘制与文字排版，且不套用普通 `QToolTip` 规则。 |
 | 普通列表/树/配置页列表 | `QTreeView`、`QListView`、`QListWidget` 的通用背景、行圆角与选中/悬停颜色；配置对话框打开时继承应用调色板，左侧列表另有紧凑间距。见 [`styles.py`](krita_dms_ui/styles.py:94) 与 [`MenuFilter`](krita_dms_ui/hacks.py:1169)。 | 列表数据、排序、展开/折叠和大多数原生 delegate。图层 `NodeView` 的行角保持方角；活动图层的字重仍由 Krita 原生模型控制。 |
 | 输入框与普通下拉框 | 全局控件 QSS 管理底色、边框、焦点和弹出列表；语义色由当前 `QPalette` 转成 token。见 [`styles.py`](krita_dms_ui/styles.py:144) 与 [`get_theme_colors()`](krita_dms_ui/styles.py:335)。 | 下拉选项、编辑逻辑及未单独修补的控件绘制。 |
@@ -15,6 +16,7 @@
 | 欢迎页 | 最近文件、社区链接和开始创作按钮使用局部 M3 行/卡片样式。见 [`patch_welcome_page()`](krita_dms_ui/hacks.py:219)。 | 链接文字、URL 和图标仍从 Krita 控件读取；整行按钮由插件创建并接管点击。原控件只隐藏保留，以便 Krita 更新图标和翻译。 |
 | 工作区选择弹窗 | 局部 M3 圆角面板和列表状态层，避免影响其他 `KisPopupButtonFrame`。见 [`_style_workspace_chooser()`](krita_dms_ui/hacks.py:555)。 | 工作区名称、资源数据、按钮及选择/保存逻辑。 |
 | 图层重命名 / 画布角度框 | 重命名框局部调整底色、描边和文字内边距，并给树分支加引导线覆盖层；角度框只收紧 padding，SpinBox 箭头由 SVG 按主题着色。见 [`patch_layer_editor()`](krita_dms_ui/hacks.py:607)、[`patch_angle_spinbox()`](krita_dms_ui/hacks.py:637)、[`styles.py`](krita_dms_ui/styles.py:205) 和 [`icons.py`](krita_dms_ui/icons.py:23)。 | 图层行内容、选择模型、角度值和编辑行为仍由 Krita 控制。 |
+| 左侧工具箱（Toolbox docker） | 点击菜单栏的 `DMS UI` 直接进入设置窗口的「工具箱」页，用勾选列表逐项隐藏不用的按钮（宽窗口两列，窄窗口自动单列），支持搜索与全部显示 / 隐藏；按钮外观仍沿用全局 QSS 的悬停 / 选中状态。见 [`toolbox_tools.py`](krita_dms_ui/toolbox_tools.py:1) 与 [`settings_dialog.py`](krita_dms_ui/settings_dialog.py:203)。 | 工具列表、分组、图标尺寸和图层相关的动态显隐仍由 Krita 的 `KoToolBox` / `KoToolBoxLayout` 控制；插件只隐藏用户取消勾选的按钮。 |
 | 复选框、单选框 | `IndicatorStyle` 自绘 M3 指示器；文字与间距仍由全局 QSS 管理。见 [`IndicatorStyle`](krita_dms_ui/hacks.py:1388)。 | 勾选状态、信号和表单逻辑。 |
 | 滚动条与弹出动画 | 滚动条使用全局 QSS；菜单、ComboBox 弹窗和普通 `QLabel` tooltip 的淡入由 [`MenuAnimator`](krita_dms_ui/menu_animation.py:296) 管理。 | 滚动内容和弹窗交互；动画受 DMS 动效设置约束。`NodeToolTip` 是 Krita 自绘的 `QFrame`，不走这条 tooltip 动画规则。 |
 

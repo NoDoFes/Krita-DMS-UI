@@ -11,7 +11,7 @@
 
 import re
 
-from .qt_compat import QColor
+from .qt_compat import COLOR_GROUP, QColor
 
 MODERN_QSS = """
 /* ================== DMS Material You 主题 ================== */
@@ -101,6 +101,9 @@ QTreeView::item, QListView::item, QListWidget::item {
 }
 QTreeView::item:hover:!selected, QListView::item:hover:!selected, QListWidget::item:hover:!selected { background-color: {{HOVER_BG}}; color: {{TEXT}}; }
 QTreeView::item:selected, QListView::item:selected, QListWidget::item:selected { background-color: {{PRIMARY_CONTAINER}}; color: {{ON_PRIMARY_CONTAINER}}; }
+/* 禁用行必须显式覆盖上面的 color，否则调色板的 Disabled 前景会被盖掉
+   （图层样式里的「等高线 / 纹理」就是这种行）。 */
+QTreeView::item:disabled, QListView::item:disabled, QListWidget::item:disabled { color: {{TEXT_DISABLED}}; background-color: transparent; }
 
 /* ====== 图层行：各列拼接成整行，不使用圆角 ====== */
 NodeView::item,
@@ -127,6 +130,7 @@ QDialog QListView { padding: 0px 6px; }
 QDialog QListView::item { border-radius: 6px; padding: 2px 4px; margin: 2px 0px; color: {{TEXT}}; }
 QDialog QListView::item:hover:!selected { background-color: {{HOVER_BG}}; color: {{TEXT}}; }
 QDialog QListView::item:selected { background-color: {{PRIMARY_CONTAINER}}; color: {{ON_PRIMARY_CONTAINER}}; }
+QDialog QListView::item:disabled { color: {{TEXT_DISABLED}}; background-color: transparent; }
 
 /* ====== 按钮 ====== */
 QPushButton { background-color: {{SURFACE_CONTAINER_HIGH}}; border: none; border-radius: 6px; padding: 5px 12px; color: {{TEXT}}; }
@@ -261,6 +265,45 @@ KisWelcomePageWidget QTextBrowser {
     border: none;
 }
 
+/* ====== DMS 设置窗口 ====== */
+QDialog#dmsSettingsDialog { background-color: {{BG}}; }
+QFrame#dmsSettingsSidebar {
+    background-color: {{SURFACE_CONTAINER}};
+    border: none;
+    border-right: 1px solid {{BORDER}};
+}
+QLabel#dmsSettingsBrand {
+    color: {{TEXT}};
+    font-size: 16px;
+    font-weight: 600;
+    padding: 4px 8px 8px 8px;
+}
+QListWidget#dmsSettingsNav { background: transparent; padding: 0px; }
+QListWidget#dmsSettingsNav::item {
+    padding: 9px 10px;
+    margin: 2px 0px;
+    border-radius: 8px;
+}
+QLabel#dmsSettingsPageTitle {
+    color: {{TEXT}};
+    font-size: 20px;
+    font-weight: 600;
+}
+QLabel#dmsSettingsPageHint { color: {{ON_SURFACE_VARIANT}}; }
+QLabel#dmsSettingsGroupTitle {
+    color: {{TEXT}};
+    font-size: 14px;
+    font-weight: 600;
+}
+QFrame#dmsSettingsCard {
+    background-color: {{SURFACE_CONTAINER}};
+    border: 1px solid {{BORDER}};
+    border-radius: 10px;
+}
+QFrame#dmsSettingsCard QLabel, QFrame#dmsSettingsCard QCheckBox { background: transparent; }
+QScrollArea#dmsToolScroll { background: transparent; border: none; }
+QScrollArea#dmsToolScroll > QWidget > QWidget { background: transparent; }
+
 /* ====== 复选框 / 单选按钮 ======
    指示器由 hacks.py 的 IndicatorStyle（QProxyStyle）自绘：
    checkbox 画 M3 圆角方形 + 勾号 / 横杠，radio 画圆环 + 圆点。
@@ -370,7 +413,11 @@ def get_theme_colors(palette, color_role, primary=None):
     if _contrast(on_primary_container, primary_container) < 4.5:
         on_primary_container = on_surface
 
-    disabled_text = _mix(on_surface, surface, 0.38)
+    disabled_text = QColor(
+        palette.color(COLOR_GROUP.Disabled, color_role.WindowText)
+    )
+    if not disabled_text.isValid():
+        disabled_text = _mix(on_surface, surface, 0.38)
     scrollbar_thumb = _mix(on_surface, surface, 0.45)
     scrollbar_hover = _mix(on_surface, surface, 0.62)
 

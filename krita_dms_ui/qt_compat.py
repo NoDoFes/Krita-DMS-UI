@@ -31,6 +31,7 @@ try:
         QFont,
         QFontMetrics,
         QFontMetricsF,
+        QIcon,
         QPainter,
         QPainterPath,
         QPalette,
@@ -51,19 +52,27 @@ try:
         QDoubleSpinBox,
         QFrame,
         QGraphicsOpacityEffect,
+        QGridLayout,
+        QHBoxLayout,
         QLabel,
+        QLineEdit,
         QListView,
         QListWidget,
+        QListWidgetItem,
         QMenu,
         QMenuBar,
         QProxyStyle,
+        QPushButton,
         QRadioButton,
+        QScrollArea,
         QSizePolicy,
+        QStackedWidget,
         QStyle,
         QStyledItemDelegate,
         QStyleOptionButton,
         QStyleOptionViewItem,
         QToolButton,
+        QVBoxLayout,
         QWidget,
     )
 
@@ -92,6 +101,7 @@ except ImportError:
         QFont,
         QFontMetrics,
         QFontMetricsF,
+        QIcon,
         QPainter,
         QPainterPath,
         QPalette,
@@ -112,19 +122,27 @@ except ImportError:
         QDoubleSpinBox,
         QFrame,
         QGraphicsOpacityEffect,
+        QGridLayout,
+        QHBoxLayout,
         QLabel,
+        QLineEdit,
         QListView,
         QListWidget,
+        QListWidgetItem,
         QMenu,
         QMenuBar,
         QProxyStyle,
+        QPushButton,
         QRadioButton,
+        QScrollArea,
         QSizePolicy,
+        QStackedWidget,
         QStyle,
         QStyledItemDelegate,
         QStyleOptionButton,
         QStyleOptionViewItem,
         QToolButton,
+        QVBoxLayout,
         QWidget,
     )
 
@@ -143,6 +161,10 @@ SHOW_EVENT = QEvent.Type.Show if IS_QT6 else QEvent.Show
 HIDE_EVENT = QEvent.Type.Hide if IS_QT6 else QEvent.Hide
 PAINT_EVENT = QEvent.Type.Paint if IS_QT6 else QEvent.Paint
 RESIZE_EVENT = QEvent.Type.Resize if IS_QT6 else QEvent.Resize
+CHILD_ADDED_EVENT = QEvent.Type.ChildAdded if IS_QT6 else QEvent.ChildAdded
+LAYOUT_REQUEST_EVENT = (
+    QEvent.Type.LayoutRequest if IS_QT6 else QEvent.LayoutRequest
+)
 
 WA_TRANSLUCENT_BACKGROUND = (
     Qt.WidgetAttribute.WA_TranslucentBackground
@@ -164,6 +186,11 @@ WA_TRANSPARENT_FOR_MOUSE = (
     if IS_QT6
     else Qt.WA_TransparentForMouseEvents
 )
+WA_DELETE_ON_CLOSE = (
+    Qt.WidgetAttribute.WA_DeleteOnClose
+    if IS_QT6
+    else Qt.WA_DeleteOnClose
+)
 
 FRAMELESS_WINDOW_HINT = (
     Qt.WindowType.FramelessWindowHint if IS_QT6 else Qt.FramelessWindowHint
@@ -176,6 +203,13 @@ EASING_BEZIER = QEasingCurve.Type.BezierSpline if IS_QT6 else QEasingCurve.Bezie
 
 TOOLTIP_WINDOW = Qt.WindowType.ToolTip if IS_QT6 else Qt.ToolTip
 POPUP_WINDOW = Qt.WindowType.Popup if IS_QT6 else Qt.Popup
+
+SCROLLBAR_ALWAYS_OFF = (
+    Qt.ScrollBarPolicy.ScrollBarAlwaysOff if IS_QT6 else Qt.ScrollBarAlwaysOff
+)
+SCROLLBAR_AS_NEEDED = (
+    Qt.ScrollBarPolicy.ScrollBarAsNeeded if IS_QT6 else Qt.ScrollBarAsNeeded
+)
 
 # ---- QStyle：自绘 indicator 用到的枚举 ----
 PIXEL_METRIC = QStyle.PixelMetric if IS_QT6 else QStyle
@@ -231,6 +265,8 @@ TEXT_BESIDE_ICON = (
     else Qt.ToolButtonTextBesideIcon
 )
 SIZE_POLICY = QSizePolicy.Policy if IS_QT6 else QSizePolicy
+SIZE_POLICY_IGNORED = SIZE_POLICY.Ignored
+SIZE_POLICY_PREFERRED = SIZE_POLICY.Preferred
 
 # ---- sip：判断 C++ 对象是否已被 Qt 销毁（样式被 Krita 换掉时用） ----
 try:

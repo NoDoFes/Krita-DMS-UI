@@ -6,10 +6,11 @@
 3. 调度窗口级补丁（欢迎页、菜单文本、菜单显隐）
 
 具体样式在 ``styles.py``，窗口补丁在 ``hacks.py``，
-设置菜单在 ``settings_ui.py``，动画在 ``menu_animation.py``。
+设置菜单与持久化在 ``settings_ui.py``，设置窗口在 ``settings_dialog.py``，
+动画在 ``menu_animation.py``。
 """
 
-__version__ = "1.0.4"
+__version__ = "1.0.7"
 
 from krita import Extension, Krita
 
@@ -26,16 +27,18 @@ from .hacks import (
 )
 from .icons import prepare_icons
 from .menu_animation import MenuAnimator
-from .qt_compat import COLOR_GROUP, COLOR_ROLE, QApplication, QColor, QTimer
+from .qt_compat import COLOR_GROUP, COLOR_ROLE, QApplication, QColor, QTimer, sip
 from .settings_ui import (
     SETTING_MENU_ANIMATION,
     apply_menu_text_settings,
     apply_menu_visibility_settings,
     read_bool_setting,
+    read_hidden_tools,
     setup_ui_settings,
 )
 from .styles import build_qss, get_theme_colors
 from .theme_watcher import ThemeWatcher
+from .toolbox_tools import ToolboxToolController
 
 
 class DMSModernUIExtension(Extension):
@@ -45,13 +48,14 @@ class DMSModernUIExtension(Extension):
         self.menu_filter = None
         self.menu_animator = None
         self.theme_watcher = None
-        self._dms_menu = None
         # matugen 注入的原始主色；与插件改写后的 Highlight 分开保存
         self._primary = None
         self._applied_highlight = None
         # 最近一次写入后的完整调色板签名，用于识别外部重放
         self._applied_signature = None
         self._syncing_palette = False
+        # 每个窗口一个工具箱显隐控制器
+        self._toolbox_controllers = []
         # 调色板变化后稍等一下再重载，避开菜单 / 对话框正在关闭的时机
         self._refresh_timer = QTimer()
         self._refresh_timer.setSingleShot(True)
@@ -103,6 +107,36 @@ class DMSModernUIExtension(Extension):
         if self.theme_watcher is not None or self.app is None:
             return
         self.theme_watcher = ThemeWatcher(self.app)
+
+    # ---- 工具箱 --------------------------------------------------------
+
+    def _toolbox_controller(self, qwin):
+        """取窗口对应的控制器；窗口关闭后顺带清理失效引用。"""
+        live = []
+        found = None
+        for controller in self._toolbox_controllers:
+            if sip.isdeleted(controller):
+                continue
+            live.append(controller)
+            if controller.qwin is qwin:
+                found = controller
+        self._toolbox_controllers = live
+
+        if found is None:
+            found = ToolboxToolController(qwin)
+            self._toolbox_controllers.append(found)
+        return found
+
+    def apply_toolbox_settings(self, qwin=None):
+        """把 kritarc 里保存的隐藏工具同步到一个或所有窗口。"""
+        if qwin is not None:
+            windows = [qwin]
+        else:
+            windows = [window.qwindow() for window in Krita.instance().windows()]
+
+        hidden = read_hidden_tools()
+        for window in windows:
+            self._toolbox_controller(window).set_hidden(hidden)
 
     # ---- 主题 ----------------------------------------------------------
 
@@ -198,12 +232,9 @@ class DMSModernUIExtension(Extension):
         # 记录我们写入的 Highlight，供 theme_colors() 区分是否被外部重置
         self._applied_highlight = QColor(colors["PRIMARY_CONTAINER"])
 
-        disabled = (COLOR_ROLE.WindowText, COLOR_ROLE.Text, COLOR_ROLE.ButtonText)
-        for role in disabled:
-            color = QColor(colors["TEXT_DISABLED"])
-            if pal.color(COLOR_GROUP.Disabled, role) != color:
-                pal.setColor(COLOR_GROUP.Disabled, role, color)
-                changed = True
+        # 只保留原生 Disabled 前景：Krita / KColorScheme 已按
+        # [ColorEffects:Disabled] 算好（淡向背景 + 压暗），
+        # 这里再覆盖会把它提亮，和原生禁用态不一致。
 
         # 只在真正漂移时 setPalette，避免每次窗口创建都触发全局 repolish
         if changed:
@@ -269,6 +300,7 @@ class DMSModernUIExtension(Extension):
             patch_layer_editor(qwin, colors)
             apply_menu_text_settings(qwin)
             apply_menu_visibility_settings(qwin)
+            self.apply_toolbox_settings(qwin)
 
         # 主题热切换时，已打开的配置对话框也要同步（关掉再开也能命中 Show 钩子）
         for widget in self.app.topLevelWidgets():

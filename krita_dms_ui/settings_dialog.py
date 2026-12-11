@@ -1,0 +1,454 @@
+"""DMS UI 设置窗口。
+
+把原来散在 ``DMS UI`` 菜单里的开关收进一个独立窗口：左侧分类，
+右侧页面，底部「恢复默认值 / 取消 / 确定」，与 Krita 自己的配置
+对话框保持同样的信息层级。
+"""
+
+from krita import Krita
+
+from .qt_compat import (
+    NO_FRAME,
+    SCROLLBAR_AS_NEEDED,
+    SIZE_POLICY_IGNORED,
+    SIZE_POLICY_PREFERRED,
+    WA_DELETE_ON_CLOSE,
+    QCheckBox,
+    QDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QIcon,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QScrollArea,
+    QSize,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .settings_ui import (
+    MENU_NAMES,
+    SETTING_HIDE_SHORTCUTS,
+    SETTING_MENU_ANIMATION,
+    apply_menu_text_settings,
+    apply_menu_visibility_settings,
+    read_bool_setting,
+    read_hidden_tools,
+    write_bool_setting,
+    write_hidden_tools,
+)
+from .toolbox_tools import find_toolbox, iter_tool_buttons, tool_label
+
+TOOL_ID_PROPERTY = "dms_tool_id"
+
+
+def _themed_icon(name, fallback=None):
+    icon = QIcon.fromTheme(name)
+    if icon.isNull() and fallback:
+        icon = QIcon.fromTheme(fallback)
+    return icon
+
+
+class DMSSettingsDialog(QDialog):
+    """DMS UI 的设置窗口。"""
+
+    def __init__(self, qwin, extension, page=1):
+        super().__init__(qwin)
+        self.qwin = qwin
+        self.extension = extension
+        self._tool_boxes = []
+        self._menu_boxes = {}
+        self._initial_page = max(0, min(page, 1))
+        self._columns = 2
+
+        self.setObjectName("dmsSettingsDialog")
+        self.setWindowTitle("DMS UI 设置")
+        self.setAttribute(WA_DELETE_ON_CLOSE, True)
+        self.resize(880, 640)
+        self.setMinimumSize(720, 520)
+
+        self._build()
+
+    # ---- 布局 ----------------------------------------------------------
+
+    def _build(self):
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        content = self._build_content()
+        outer.addWidget(self._build_sidebar())
+        outer.addWidget(content, 1)
+
+        self.nav.setCurrentRow(self._initial_page)
+
+    def _build_sidebar(self):
+        sidebar = QFrame()
+        sidebar.setObjectName("dmsSettingsSidebar")
+        sidebar.setFixedWidth(200)
+
+        layout = QVBoxLayout(sidebar)
+        layout.setContentsMargins(12, 16, 12, 12)
+        layout.setSpacing(10)
+
+        brand = QLabel("DMS UI")
+        brand.setObjectName("dmsSettingsBrand")
+        layout.addWidget(brand)
+
+        self.nav = QListWidget()
+        self.nav.setObjectName("dmsSettingsNav")
+        self.nav.setIconSize(QSize(18, 18))
+        self.nav.setSpacing(2)
+        self.nav.setUniformItemSizes(True)
+        self.nav.addItem(
+            QListWidgetItem(
+                _themed_icon("preferences-system", "settings-configure"), "常规"
+            )
+        )
+        self.nav.addItem(
+            QListWidgetItem(
+                _themed_icon("tools-wizard", "applications-graphics"), "工具箱"
+            )
+        )
+        self.nav.currentRowChanged.connect(self._on_nav_changed)
+        layout.addWidget(self.nav, 1)
+
+        return sidebar
+
+    def _build_content(self):
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(28, 24, 28, 20)
+        layout.setSpacing(16)
+
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self._build_general_page())
+        self.stack.addWidget(self._build_toolbox_page())
+        layout.addWidget(self.stack, 1)
+        layout.addLayout(self._build_footer())
+
+        return content
+
+    def _build_general_page(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+
+        layout.addWidget(self._page_title("常规"))
+        layout.addWidget(
+            self._page_hint("控制顶部菜单栏和弹出菜单的表现；点击「确定」后生效。")
+        )
+
+        layout.addWidget(self._build_menu_card())
+        layout.addWidget(self._build_behavior_card())
+        layout.addStretch(1)
+
+        return page
+
+    def _build_menu_card(self):
+        card = QFrame()
+        card.setObjectName("dmsSettingsCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(16, 14, 16, 16)
+        layout.setSpacing(8)
+
+        layout.addWidget(self._group_title("顶部菜单"))
+        layout.addWidget(
+            self._page_hint("取消勾选后，该菜单会从顶部菜单栏隐藏。")
+        )
+
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 4, 0, 0)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(6)
+
+        for index, menu_name in enumerate(MENU_NAMES):
+            box = QCheckBox(menu_name)
+            box.setChecked(read_bool_setting(f"show_{menu_name}", default=True))
+            self._menu_boxes[menu_name] = box
+            grid.addWidget(box, index // 3, index % 3)
+
+        layout.addLayout(grid)
+        return card
+
+    def _build_behavior_card(self):
+        card = QFrame()
+        card.setObjectName("dmsSettingsCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(16, 14, 16, 16)
+        layout.setSpacing(8)
+
+        layout.addWidget(self._group_title("菜单行为"))
+
+        self._shortcut_box = QCheckBox("隐藏菜单栏快捷键提示")
+        self._shortcut_box.setToolTip("只影响顶部菜单文字，不改快捷键本身。")
+        self._shortcut_box.setChecked(
+            read_bool_setting(SETTING_HIDE_SHORTCUTS, default=True)
+        )
+        layout.addWidget(self._shortcut_box)
+
+        self._animation_box = QCheckBox("菜单弹出动画")
+        self._animation_box.setToolTip(
+            "跟随 DankMaterialShell 的动效设置；DMS 开启减少动态效果时自动关闭。"
+        )
+        self._animation_box.setChecked(
+            read_bool_setting(SETTING_MENU_ANIMATION, default=True)
+        )
+        layout.addWidget(self._animation_box)
+
+        return card
+
+    def _build_toolbox_page(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+
+        layout.addWidget(self._page_title("工具箱"))
+        layout.addWidget(
+            self._page_hint(
+                "取消勾选即可从左侧 Toolbox 隐藏工具，快捷键仍然可用；"
+                "点击「确定」后生效。"
+            )
+        )
+
+        card = QFrame()
+        card.setObjectName("dmsSettingsCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(16, 14, 16, 16)
+        card_layout.setSpacing(10)
+
+        top = QHBoxLayout()
+        top.setSpacing(8)
+
+        self._search = QLineEdit()
+        self._search.setObjectName("dmsToolSearch")
+        self._search.setPlaceholderText("搜索工具…")
+        self._search.setClearButtonEnabled(True)
+        self._search.textChanged.connect(self._filter_tools)
+        top.addWidget(self._search, 1)
+
+        show_all = QPushButton("全部显示")
+        show_all.setObjectName("dmsShowAllTools")
+        show_all.setAutoDefault(False)
+        show_all.setToolTip("只作用于当前搜索结果的工具。")
+        show_all.clicked.connect(lambda: self._set_all_tools(True))
+        top.addWidget(show_all)
+
+        hide_all = QPushButton("全部隐藏")
+        hide_all.setObjectName("dmsHideAllTools")
+        hide_all.setAutoDefault(False)
+        hide_all.setToolTip("只作用于当前搜索结果的工具。")
+        hide_all.clicked.connect(lambda: self._set_all_tools(False))
+        top.addWidget(hide_all)
+
+        card_layout.addLayout(top)
+
+        self._tool_scroll = QScrollArea()
+        self._tool_scroll.setObjectName("dmsToolScroll")
+        self._tool_scroll.setWidgetResizable(True)
+        self._tool_scroll.setFrameShape(NO_FRAME)
+        self._tool_scroll.setHorizontalScrollBarPolicy(SCROLLBAR_AS_NEEDED)
+
+        container = QWidget()
+        container.setObjectName("dmsToolContainer")
+        tool_layout = QVBoxLayout(container)
+        tool_layout.setContentsMargins(4, 4, 4, 4)
+        tool_layout.setSpacing(2)
+
+        self._tool_grid = QGridLayout()
+        self._tool_grid.setContentsMargins(0, 0, 0, 0)
+        self._tool_grid.setHorizontalSpacing(20)
+        self._tool_grid.setVerticalSpacing(2)
+        self._tool_grid.setColumnStretch(0, 1)
+        self._tool_grid.setColumnStretch(1, 1)
+
+        hidden = read_hidden_tools()
+        toolbox = find_toolbox(self.qwin)
+        buttons = list(iter_tool_buttons(toolbox)) if toolbox is not None else []
+
+        if buttons:
+            for button in buttons:
+                tool_id = button.objectName()
+                box = QCheckBox(tool_label(button))
+                box.setProperty(TOOL_ID_PROPERTY, tool_id)
+                box.setIcon(button.icon())
+                box.setIconSize(QSize(18, 18))
+                # 允许在两列里收缩；完整名称仍可在 tooltip 里看到。
+                box.setSizePolicy(SIZE_POLICY_IGNORED, SIZE_POLICY_PREFERRED)
+                box.setMinimumWidth(0)
+                box.setChecked(tool_id not in hidden)
+                box.setToolTip(button.toolTip() or tool_id)
+                box.toggled.connect(self._update_tool_count)
+                self._tool_boxes.append(box)
+        else:
+            empty = QLabel(
+                "未找到工具箱。请确认左侧 Toolbox 已打开，或重启 Krita 后再试。"
+            )
+            empty.setObjectName("dmsSettingsPageHint")
+            tool_layout.addWidget(empty)
+
+        self._no_results = QLabel("没有匹配的工具。")
+        self._no_results.setObjectName("dmsSettingsPageHint")
+        self._no_results.setVisible(False)
+
+        self._relayout_tools(self._tool_boxes)
+        tool_layout.addLayout(self._tool_grid)
+        tool_layout.addWidget(self._no_results)
+        tool_layout.addStretch(1)
+        self._tool_scroll.setWidget(container)
+        card_layout.addWidget(self._tool_scroll, 1)
+
+        self._tool_count = QLabel()
+        self._tool_count.setObjectName("dmsSettingsPageHint")
+        card_layout.addWidget(self._tool_count)
+
+        layout.addWidget(card, 1)
+        self._update_tool_count()
+        return page
+
+    def _build_footer(self):
+        row = QHBoxLayout()
+        row.setSpacing(8)
+
+        reset = QPushButton("恢复默认值")
+        reset.setObjectName("dmsSettingsReset")
+        reset.setAutoDefault(False)
+        reset.clicked.connect(self._reset_current_page)
+        row.addWidget(reset)
+        row.addStretch(1)
+
+        cancel = QPushButton("取消")
+        cancel.setObjectName("dmsSettingsCancel")
+        cancel.setAutoDefault(False)
+        cancel.clicked.connect(self.reject)
+        row.addWidget(cancel)
+
+        ok = QPushButton("确定")
+        ok.setObjectName("dmsSettingsOk")
+        ok.setDefault(True)
+        ok.setAutoDefault(True)
+        ok.clicked.connect(self.accept)
+        row.addWidget(ok)
+
+        return row
+
+    # ---- 小部件工厂 ----------------------------------------------------
+
+    @staticmethod
+    def _page_title(text):
+        label = QLabel(text)
+        label.setObjectName("dmsSettingsPageTitle")
+        return label
+
+    @staticmethod
+    def _page_hint(text):
+        label = QLabel(text)
+        label.setObjectName("dmsSettingsPageHint")
+        label.setWordWrap(True)
+        return label
+
+    @staticmethod
+    def _group_title(text):
+        label = QLabel(text)
+        label.setObjectName("dmsSettingsGroupTitle")
+        return label
+
+    # ---- 交互 ----------------------------------------------------------
+
+    def _on_nav_changed(self, row):
+        if 0 <= row < self.stack.count():
+            self.stack.setCurrentIndex(row)
+
+    def _filter_tools(self, text):
+        query = text.strip().casefold()
+        shown = []
+        for box in self._tool_boxes:
+            haystack = f"{box.text()} {box.toolTip()}".casefold()
+            visible = not query or query in haystack
+            box.setVisible(visible)
+            if visible:
+                shown.append(box)
+        self._relayout_tools(shown)
+        self._no_results.setVisible(
+            bool(self._tool_boxes) and bool(query) and not shown
+        )
+
+    def _relayout_tools(self, boxes):
+        """按当前筛选结果和窗口宽度重排，避免隐藏项留下空位。"""
+        while self._tool_grid.count():
+            self._tool_grid.takeAt(0)
+        for column in range(2):
+            self._tool_grid.setColumnStretch(
+                column, 1 if column < self._columns else 0
+            )
+        for index, box in enumerate(boxes):
+            self._tool_grid.addWidget(
+                box, index // self._columns, index % self._columns
+            )
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if not hasattr(self, "_tool_scroll") or not hasattr(self, "_search"):
+            return
+        width = self._tool_scroll.viewport().width()
+        columns = 1 if width and width < 520 else 2
+        if columns != self._columns:
+            self._columns = columns
+            self._filter_tools(self._search.text())
+
+    def _set_all_tools(self, checked):
+        for box in self._tool_boxes:
+            if not box.isHidden():
+                box.setChecked(checked)
+
+    def _update_tool_count(self, *_):
+        total = len(self._tool_boxes)
+        shown = sum(1 for box in self._tool_boxes if box.isChecked())
+        self._tool_count.setText(f"{total} 个工具 · 当前显示 {shown} 个")
+
+    def _reset_current_page(self):
+        if self.stack.currentIndex() == 0:
+            for box in self._menu_boxes.values():
+                box.setChecked(True)
+            self._shortcut_box.setChecked(True)
+            self._animation_box.setChecked(True)
+        else:
+            for box in self._tool_boxes:
+                box.setChecked(True)
+
+    # ---- 保存 ----------------------------------------------------------
+
+    def accept(self):
+        hidden = {
+            box.property(TOOL_ID_PROPERTY)
+            for box in self._tool_boxes
+            if not box.isChecked()
+        }
+        # 工具箱没加载出来时不要写空集合，否则会把用户已保存的隐藏项清掉。
+        if self._tool_boxes:
+            write_hidden_tools(hidden)
+
+        for menu_name, box in self._menu_boxes.items():
+            write_bool_setting(f"show_{menu_name}", box.isChecked())
+        write_bool_setting(SETTING_HIDE_SHORTCUTS, self._shortcut_box.isChecked())
+        write_bool_setting(SETTING_MENU_ANIMATION, self._animation_box.isChecked())
+
+        for window in Krita.instance().windows():
+            qwin = window.qwindow()
+            apply_menu_visibility_settings(qwin)
+            apply_menu_text_settings(qwin)
+
+        self.extension.apply_toolbox_settings()
+
+        animator = getattr(self.extension, "menu_animator", None)
+        if animator is not None:
+            animator.set_enabled(self._animation_box.isChecked())
+
+        super().accept()
