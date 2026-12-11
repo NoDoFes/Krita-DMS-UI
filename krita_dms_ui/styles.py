@@ -240,6 +240,54 @@ QPushButton:default:pressed { background-color: {{PRIMARY_CONTAINER}}; color: {{
 QPushButton:focus:!pressed:!default { background-color: {{FOCUS_BG}}; }
 QPushButton:disabled { color: {{TEXT_DISABLED}}; background-color: {{DISABLED_BG}}; }
 
+/* DMS ToolKit：分组工具栏。 */
+QWidget#dmsToolkit { background-color: {{BG}}; }
+QScrollArea#dmsToolkitScroll { background: transparent; border: none; }
+QWidget#dmsToolkitContent { background: transparent; }
+QToolButton#dmsToolkitGroupButton {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 4px;
+}
+QToolButton#dmsToolkitGroupButton:hover { background-color: {{SURFACE_CONTAINER_HIGH}}; }
+QToolButton#dmsToolkitGroupButton:pressed { background-color: {{SURFACE_CONTAINER_HIGHEST}}; }
+QToolButton#dmsToolkitGroupButton:checked { background-color: {{PRIMARY_CONTAINER}}; }
+QToolButton#dmsToolkitGroupButton:disabled { background: transparent; }
+QWidget#dmsToolkitPopup { background: transparent; }
+QFrame#dmsToolkitPopupPanel {
+    background-color: {{SURFACE_CONTAINER_HIGH}};
+    border: 1px solid {{BORDER}};
+    border-radius: 14px;
+}
+QLabel#dmsToolkitPopupTitle {
+    color: {{TEXT}};
+    font-size: 14px;
+    font-weight: 600;
+}
+QLabel#dmsToolkitPopupHint { color: {{ON_SURFACE_VARIANT}}; font-size: 11px; }
+QToolButton#dmsToolkitPopupClose {
+    background: transparent;
+    border: none;
+    border-radius: 10px;
+    padding: 2px 6px;
+    color: {{ON_SURFACE_VARIANT}};
+    font-weight: 600;
+}
+QToolButton#dmsToolkitPopupClose:hover { background-color: {{HOVER_BG}}; color: {{TEXT}}; }
+QToolButton#dmsToolkitToolTile {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 6px;
+    color: {{TEXT}};
+}
+QToolButton#dmsToolkitToolTile:hover { background-color: {{SURFACE_CONTAINER_HIGHEST}}; }
+QToolButton#dmsToolkitToolTile:checked {
+    background-color: {{PRIMARY_CONTAINER}};
+    color: {{ON_PRIMARY_CONTAINER}};
+}
+
 /* 笔刷编辑器右上角：保存/覆盖预设即使未悬停也保持 M3 面板。 */
 KisPaintOpPresetsEditor QPushButton#saveNewBrushPresetButton,
 KisPaintOpPresetsEditor QPushButton#saveBrushPresetButton,
@@ -431,6 +479,28 @@ QFrame#dmsSettingsCard {
 QFrame#dmsSettingsCard QLabel, QFrame#dmsSettingsCard QCheckBox { background: transparent; }
 QScrollArea#dmsToolScroll { background: transparent; border: none; }
 QScrollArea#dmsToolScroll > QWidget > QWidget { background: transparent; }
+QDialog#dmsNewGroupDialog { background-color: {{BG}}; }
+QWidget#dmsGroupEditor { background: transparent; }
+QFrame#dmsGroupColumn {
+    background-color: {{SURFACE_CONTAINER_HIGH}};
+    border: 1px solid {{BORDER}};
+    border-radius: 10px;
+}
+QListWidget#dmsGroupList,
+QListWidget#dmsGroupToolList,
+QListWidget#dmsGroupToolPool {
+    background-color: {{BG}};
+    border: 1px solid {{BORDER}};
+    border-radius: 8px;
+    padding: 4px;
+}
+QListWidget#dmsGroupList::item,
+QListWidget#dmsGroupToolList::item,
+QListWidget#dmsGroupToolPool::item {
+    border-radius: 6px;
+    padding: 5px 6px;
+    margin: 1px 0px;
+}
 
 /* ====== 复选框 / 单选按钮 ======
    指示器由 hacks.py 的 IndicatorStyle（QProxyStyle）自绘：

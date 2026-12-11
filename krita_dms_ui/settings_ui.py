@@ -12,15 +12,15 @@ from krita import Krita
 SETTINGS_GROUP = "DMS_UI"
 SETTING_HIDE_SHORTCUTS = "hide_menu_shortcuts"
 SETTING_MENU_ANIMATION = "menu_animation"
-SETTING_TOOLBOX_HIDDEN = "toolbox_hidden_tools"
 SETTING_TOOLBOX_WIDTH = "toolbox_width"
-SETTING_TOOLBOX_ICON_SIZE = "toolbox_icon_size"
-SETTING_TOOLBOX_PRESET_APPLIED = "toolbox_preset_applied"
+SETTING_TOOLKIT_ENABLED = "toolkit_enabled"
+SETTING_TOOLKIT_LAYOUT = "toolkit_layout"
+SETTING_TOOLKIT_LAYOUT_VERSION = "toolkit_layout_version"
 
-DEFAULT_TOOLBOX_WIDTH = 80
-DEFAULT_TOOLBOX_ICON_SIZE = 22
-# Krita 右键菜单实际提供的尺寸；只允许这些值，才能安全触发布局重排。
-TOOLBOX_ICON_SIZES = (12, 14, 16, 22, 32, 48, 64)
+# 分组结构变化时递增：旧布局不再套用，避免用户升级后仍看到过期分类。
+TOOLKIT_LAYOUT_VERSION = 2
+
+DEFAULT_TOOLBOX_WIDTH = 56
 
 MENU_NAMES = (
     "文件", "编辑", "视图", "图像", "图层", "选择",
@@ -58,38 +58,6 @@ def read_int_setting(key, default):
 
 def write_int_setting(key, value):
     Krita.instance().writeSetting(SETTINGS_GROUP, key, str(int(value)))
-
-
-def nearest_icon_size(value, default=DEFAULT_TOOLBOX_ICON_SIZE):
-    try:
-        value = int(value)
-    except (TypeError, ValueError):
-        return default
-    return min(TOOLBOX_ICON_SIZES, key=lambda size: abs(size - value))
-
-
-def read_krita_icon_size(default=DEFAULT_TOOLBOX_ICON_SIZE):
-    """Krita 自身保存的 Toolbox 图标尺寸；首次运行不要覆盖用户旧设置。"""
-    raw = Krita.instance().readSetting(
-        "KoToolBox", "iconSize", str(default)
-    )
-    return nearest_icon_size(raw, default)
-
-
-# ---- 工具箱工具 --------------------------------------------------------
-
-def read_hidden_tools():
-    """读取被用户隐藏的工具 id 集合（逗号分隔存进 kritarc）。"""
-    raw = Krita.instance().readSetting(
-        SETTINGS_GROUP, SETTING_TOOLBOX_HIDDEN, ""
-    )
-    return {part.strip() for part in str(raw).split(",") if part.strip()}
-
-
-def write_hidden_tools(hidden):
-    Krita.instance().writeSetting(
-        SETTINGS_GROUP, SETTING_TOOLBOX_HIDDEN, ",".join(sorted(hidden))
-    )
 
 
 # ---- 菜单文本 / 显隐 ---------------------------------------------------

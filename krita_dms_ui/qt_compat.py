@@ -12,6 +12,7 @@ try:
         QEasingCurve,
         QEvent,
         QFileSystemWatcher,
+        QMimeData,
         QObject,
         QPoint,
         QPointF,
@@ -29,6 +30,7 @@ try:
         QColor,
         QContextMenuEvent,
         QDesktopServices,
+        QDrag,
         QFont,
         QFontMetrics,
         QFontMetricsF,
@@ -55,9 +57,11 @@ try:
         QDockWidget,
         QDoubleSpinBox,
         QFrame,
+        QGraphicsDropShadowEffect,
         QGraphicsOpacityEffect,
         QGridLayout,
         QHBoxLayout,
+        QInputDialog,
         QLabel,
         QLineEdit,
         QListView,
@@ -65,6 +69,7 @@ try:
         QListWidgetItem,
         QMenu,
         QMenuBar,
+        QMessageBox,
         QProxyStyle,
         QPushButton,
         QRadioButton,
@@ -88,6 +93,7 @@ except ImportError:
         QEasingCurve,
         QEvent,
         QFileSystemWatcher,
+        QMimeData,
         QObject,
         QPoint,
         QPointF,
@@ -105,6 +111,7 @@ except ImportError:
         QColor,
         QContextMenuEvent,
         QDesktopServices,
+        QDrag,
         QFont,
         QFontMetrics,
         QFontMetricsF,
@@ -131,9 +138,11 @@ except ImportError:
         QDockWidget,
         QDoubleSpinBox,
         QFrame,
+        QGraphicsDropShadowEffect,
         QGraphicsOpacityEffect,
         QGridLayout,
         QHBoxLayout,
+        QInputDialog,
         QLabel,
         QLineEdit,
         QListView,
@@ -141,6 +150,7 @@ except ImportError:
         QListWidgetItem,
         QMenu,
         QMenuBar,
+        QMessageBox,
         QProxyStyle,
         QPushButton,
         QRadioButton,
@@ -168,6 +178,7 @@ COLOR_ROLE = QPalette.ColorRole if IS_QT6 else QPalette
 COLOR_GROUP = QPalette.ColorGroup if IS_QT6 else QPalette
 STANDARD_PATH = QStandardPaths.StandardLocation if IS_QT6 else QStandardPaths
 HORIZONTAL = Qt.Orientation.Horizontal if IS_QT6 else Qt.Horizontal
+DROP_ACTION_MOVE = Qt.DropAction.MoveAction if IS_QT6 else Qt.MoveAction
 DOCK_FLOATABLE = (
     QDockWidget.DockWidgetFeature.DockWidgetFloatable
     if IS_QT6
@@ -250,6 +261,7 @@ HLINE = QFrame.Shape.HLine if IS_QT6 else QFrame.HLine
 REGION_ELLIPSE = QRegion.RegionType.Ellipse if IS_QT6 else QRegion.Ellipse
 ALIGN_LEFT = Qt.AlignmentFlag.AlignLeft if IS_QT6 else Qt.AlignLeft
 ALIGN_RIGHT = Qt.AlignmentFlag.AlignRight if IS_QT6 else Qt.AlignRight
+ALIGN_HCENTER = Qt.AlignmentFlag.AlignHCenter if IS_QT6 else Qt.AlignHCenter
 ALIGN_VCENTER = Qt.AlignmentFlag.AlignVCenter if IS_QT6 else Qt.AlignVCenter
 
 # ---- QTextDocument：NodeToolTip 预览卡片排版 ----
@@ -294,6 +306,11 @@ TEXT_BESIDE_ICON = (
     Qt.ToolButtonStyle.ToolButtonTextBesideIcon
     if IS_QT6
     else Qt.ToolButtonTextBesideIcon
+)
+TEXT_UNDER_ICON = (
+    Qt.ToolButtonStyle.ToolButtonTextUnderIcon
+    if IS_QT6
+    else Qt.ToolButtonTextUnderIcon
 )
 SIZE_POLICY = QSizePolicy.Policy if IS_QT6 else QSizePolicy
 SIZE_POLICY_IGNORED = SIZE_POLICY.Ignored

@@ -10,7 +10,7 @@
 菜单动画在 ``menu_animation.py``，缩放浮层/数字动画在 ``zoom_animator.py``。
 """
 
-__version__ = "1.1.1"
+__version__ = "1.12.0"
 
 from krita import Extension, Krita
 
@@ -34,27 +34,18 @@ from .qt_compat import COLOR_GROUP, COLOR_ROLE, QApplication, QColor, QTimer, si
 from .settings_ui import (
     DEFAULT_TOOLBOX_WIDTH,
     SETTING_MENU_ANIMATION,
-    SETTING_TOOLBOX_ICON_SIZE,
-    SETTING_TOOLBOX_PRESET_APPLIED,
     SETTING_TOOLBOX_WIDTH,
+    SETTING_TOOLKIT_ENABLED,
     apply_menu_text_settings,
     apply_menu_visibility_settings,
     read_bool_setting,
-    read_hidden_tools,
     read_int_setting,
-    read_krita_icon_size,
     setup_ui_settings,
-    write_bool_setting,
-    write_hidden_tools,
 )
 from .styles import build_qss, get_theme_colors
 from .theme_watcher import ThemeWatcher
-from .toolbox_tools import (
-    ToolboxToolController,
-    basic_sketch_hidden,
-    find_toolbox,
-    iter_tool_buttons,
-)
+from .toolbox_tools import ToolboxToolController, find_toolbox
+from .toolkit_docker import ToolKitController
 from .brush_editor_ui import BrushEditorUiFilter
 from .zoom_animator import ZoomUiFilter
 
@@ -76,6 +67,8 @@ class DMSModernUIExtension(Extension):
         self._syncing_palette = False
         # 每个窗口一个工具箱显隐控制器
         self._toolbox_controllers = []
+        # 每个窗口一个 DMS ToolKit 分组工具栏控制器
+        self._toolkit_controllers = []
         # 调色板变化后稍等一下再重载，避开菜单 / 对话框正在关闭的时机
         self._refresh_timer = QTimer()
         self._refresh_timer.setSingleShot(True)
@@ -163,42 +156,60 @@ class DMSModernUIExtension(Extension):
             self._toolbox_controllers.append(found)
         return found
 
+    def _toolkit_controller(self, qwin):
+        live = []
+        found = None
+        for controller in self._toolkit_controllers:
+            if sip.isdeleted(controller):
+                continue
+            live.append(controller)
+            if controller.qwin is qwin:
+                found = controller
+        self._toolkit_controllers = live
+        if found is None:
+            found = ToolKitController(qwin)
+            self._toolkit_controllers.append(found)
+        return found
+
+    def apply_toolkit_mode(self, qwin=None):
+        if qwin is not None:
+            windows = [qwin]
+        else:
+            windows = [window.qwindow() for window in Krita.instance().windows()]
+        enabled = read_bool_setting(SETTING_TOOLKIT_ENABLED, default=True)
+        for window in windows:
+            self._toolkit_controller(window).apply(enabled)
+
+    def reload_toolkit(self, qwin=None):
+        if qwin is not None:
+            windows = [qwin]
+        else:
+            windows = [window.qwindow() for window in Krita.instance().windows()]
+        enabled = read_bool_setting(SETTING_TOOLKIT_ENABLED, default=True)
+        for window in windows:
+            controller = self._toolkit_controller(window)
+            if enabled:
+                if controller.custom is None:
+                    controller.apply(True)
+                else:
+                    controller.reload()
+            else:
+                controller.apply(False)
+
     def apply_toolbox_settings(self, qwin=None):
-        """把 kritarc 里保存的隐藏工具同步到一个或所有窗口。"""
+        """把 kritarc 里保存的工具栏宽度同步到一个或所有窗口。"""
         if qwin is not None:
             windows = [qwin]
         else:
             windows = [window.qwindow() for window in Krita.instance().windows()]
 
         width = read_int_setting(SETTING_TOOLBOX_WIDTH, DEFAULT_TOOLBOX_WIDTH)
-        icon_size = read_int_setting(
-            SETTING_TOOLBOX_ICON_SIZE, read_krita_icon_size()
-        )
-        # Krita 只在启动时读取这个值；先写好，重启后图标大小才变化。
-        current_icon = Krita.instance().readSetting(
-            "KoToolBox", "iconSize", ""
-        )
-        if str(current_icon) != str(icon_size):
-            Krita.instance().writeSetting(
-                "KoToolBox", "iconSize", str(icon_size)
-            )
 
         for window in windows:
             toolbox = find_toolbox(window)
             if toolbox is not None:
-                self._ensure_default_toolbox_preset(toolbox)
-            controller = self._toolbox_controller(window)
-            controller.set_hidden(read_hidden_tools())
-            controller.set_layout(width, icon_size)
-
-    def _ensure_default_toolbox_preset(self, toolbox):
-        """首次启用时应用「基础草稿与线稿」精简预设。"""
-        if read_bool_setting(SETTING_TOOLBOX_PRESET_APPLIED, default=False):
-            return
-        hidden = basic_sketch_hidden(list(iter_tool_buttons(toolbox)))
-        if hidden:
-            write_hidden_tools(hidden)
-            write_bool_setting(SETTING_TOOLBOX_PRESET_APPLIED, True)
+                controller = self._toolbox_controller(window)
+                controller.set_layout(width)
 
     # ---- 主题 ----------------------------------------------------------
 
@@ -374,6 +385,7 @@ class DMSModernUIExtension(Extension):
             apply_menu_text_settings(qwin)
             apply_menu_visibility_settings(qwin)
             self.apply_toolbox_settings(qwin)
+            self.apply_toolkit_mode(qwin)
 
         # 主题热切换时，已打开的配置对话框也要同步（关掉再开也能命中 Show 钩子）
         for widget in self.app.topLevelWidgets():
