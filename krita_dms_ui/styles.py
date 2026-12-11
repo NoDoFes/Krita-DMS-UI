@@ -126,11 +126,50 @@ QHeaderView::section:checked { background-color: {{SURFACE_CONTAINER_HIGH}}; }
 QTableCornerButton::section { background-color: {{SURFACE_CONTAINER}}; border: none; }
 
 /* ====== 特殊修补：配置窗口左侧（KPageListView 是 QListView 子类） ====== */
-QDialog QListView { padding: 0px 6px; }
+QDialog QListView { padding: 4px 0px; }
 QDialog QListView::item { border-radius: 6px; padding: 2px 4px; margin: 2px 0px; color: {{TEXT}}; }
 QDialog QListView::item:hover:!selected { background-color: {{HOVER_BG}}; color: {{TEXT}}; }
 QDialog QListView::item:selected { background-color: {{PRIMARY_CONTAINER}}; color: {{ON_PRIMARY_CONTAINER}}; }
 QDialog QListView::item:disabled { color: {{TEXT_DISABLED}}; background-color: transparent; }
+
+/* ====== Krita 原生配置窗口（KPageDialog）的 M3 化 ====== */
+KPageDialog QListView {
+    background-color: {{SURFACE_CONTAINER}};
+    padding: 4px 0px;
+    border: none;
+}
+KPageDialog QTabWidget::pane {
+    border: none;
+    background: transparent;
+    margin-top: 0px;
+}
+KPageDialog QTabBar {
+    border: none;
+    qproperty-drawBase: 0;
+}
+/* KPageView 标题栏下方的原生分隔线（QFrame HLine） */
+KPageView > QFrame,
+KPageDialog QFrame[frameShape="4"] {
+    background: transparent;
+    border: none;
+}
+KPageDialog QGroupBox {
+    background-color: transparent;
+    border: 1px solid {{BORDER}};
+    border-radius: 10px;
+    margin-top: 18px;
+    /* 横向不再额外加 padding：Krita 页面本身已有 layout margin，
+       嵌套 group box 时 12px 会层层累加，把拾色器页的最小宽度撑大。 */
+    padding: 6px 0px 10px 0px;
+}
+KPageDialog QGroupBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 10px;
+    padding: 0px 4px;
+    color: {{TEXT}};
+}
+KPageDialog QGroupBox[title=""] { margin-top: 0px; }
 
 /* ====== 按钮 ====== */
 QPushButton { background-color: {{SURFACE_CONTAINER_HIGH}}; border: none; border-radius: 6px; padding: 5px 12px; color: {{TEXT}}; }

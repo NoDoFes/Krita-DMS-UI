@@ -71,6 +71,7 @@ try:
         QStyledItemDelegate,
         QStyleOptionButton,
         QStyleOptionViewItem,
+        QTabBar,
         QToolButton,
         QVBoxLayout,
         QWidget,
@@ -141,6 +142,7 @@ except ImportError:
         QStyledItemDelegate,
         QStyleOptionButton,
         QStyleOptionViewItem,
+        QTabBar,
         QToolButton,
         QVBoxLayout,
         QWidget,
@@ -217,6 +219,7 @@ PRIMITIVE_ELEMENT = QStyle.PrimitiveElement if IS_QT6 else QStyle
 STATE_FLAG = QStyle.StateFlag if IS_QT6 else QStyle
 ITEM_USER_ROLE = Qt.ItemDataRole.UserRole if IS_QT6 else Qt.UserRole
 NO_FRAME = QFrame.Shape.NoFrame if IS_QT6 else QFrame.NoFrame
+HLINE = QFrame.Shape.HLine if IS_QT6 else QFrame.HLine
 ALIGN_LEFT = Qt.AlignmentFlag.AlignLeft if IS_QT6 else Qt.AlignLeft
 ALIGN_RIGHT = Qt.AlignmentFlag.AlignRight if IS_QT6 else Qt.AlignRight
 ALIGN_VCENTER = Qt.AlignmentFlag.AlignVCenter if IS_QT6 else Qt.AlignVCenter
