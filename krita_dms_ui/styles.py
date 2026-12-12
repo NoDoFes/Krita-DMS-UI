@@ -253,6 +253,10 @@ QToolButton#dmsToolkitGroupButton {
 QToolButton#dmsToolkitGroupButton:hover { background-color: {{SURFACE_CONTAINER_HIGH}}; }
 QToolButton#dmsToolkitGroupButton:pressed { background-color: {{SURFACE_CONTAINER_HIGHEST}}; }
 QToolButton#dmsToolkitGroupButton:checked { background-color: {{PRIMARY_CONTAINER}}; }
+QToolButton#dmsToolkitGroupButton[dragOver="true"] {
+    background-color: {{PRIMARY_CONTAINER}};
+    border-color: {{PRIMARY}};
+}
 QToolButton#dmsToolkitGroupButton:disabled { background: transparent; }
 QWidget#dmsToolkitPopup { background: transparent; }
 QFrame#dmsToolkitPopupPanel {

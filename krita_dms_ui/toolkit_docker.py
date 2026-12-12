@@ -184,6 +184,26 @@ def _event_pos(event):
     return event.pos()
 
 
+def activate_native(native):
+    """Activate a Krita tool.
+
+    Krita exposes each tool as a ``QAction`` named after its tool id. Calling
+    the action is more reliable than synthesising ``QToolButton.click()``;
+    the latter can emit ``clicked`` without asking ``KoToolManager`` to switch
+    the active tool. Keep the button click as a fallback for tests or older
+    Krita builds.
+    """
+    tool_id = native.objectName()
+    try:
+        action = Krita.instance().action(tool_id)
+        if action is not None and action.isEnabled():
+            action.trigger()
+            return
+    except Exception:
+        pass
+    native.click()
+
+
 def _matches(button, id_keywords, label_keywords):
     tool_id = button.objectName()
     if any(word in tool_id for word in id_keywords):
@@ -353,6 +373,7 @@ class PopupToolButton(QToolButton):
         self.setText(tool_label(native))
         self.setToolButtonStyle(TEXT_UNDER_ICON)
         self.setToolTip(native.toolTip() or tool_label(native))
+        self.setEnabled(native.isEnabled())
         self.setCheckable(True)
         self.setChecked(native.isChecked())
         self.setAutoRaise(True)
@@ -362,15 +383,20 @@ class PopupToolButton(QToolButton):
         self.clicked.connect(self._clicked)
 
     def _clicked(self):
-        if self.native.isEnabled():
-            self.native.click()
-        self.popup.close()
-        self.popup.owner.sync_states()
+        if not self.native.isEnabled():
+            return
+        self.popup.owner.choose_tool(
+            self.popup.group, self.native.objectName()
+        )
 
     def mousePressEvent(self, event):
         if event.button() == _LEFT_BUTTON:
             self._press = _event_pos(event)
         super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._press = None
+        super().mouseReleaseEvent(event)
 
     def mouseMoveEvent(self, event):
         if self._press is None:
@@ -385,8 +411,14 @@ class PopupToolButton(QToolButton):
         pixmap = self.icon().pixmap(self.iconSize())
         if not pixmap.isNull():
             drag.setPixmap(pixmap)
-        drag.exec(DROP_ACTION_MOVE)
+        owner = self.popup.owner
+        # A Qt.Popup keeps the mouse grab while it is visible, which can stop
+        # the rail buttons from receiving the drop. Close it for the duration
+        # of the drag (without deleting the tile that owns this QDrag) and
+        # clean it up afterwards.
         self.popup.close()
+        drag.exec(DROP_ACTION_MOVE)
+        owner._close_popup()
 
 
 class ToolPopup(QWidget):
@@ -543,8 +575,15 @@ class GroupButton(QToolButton):
     def _activate(self):
         native = self.default_native()
         if native is not None:
-            native.click()
-            self.owner.sync_states()
+            self.owner.activate_tool(native)
+
+    def _set_drag_over(self, active):
+        if bool(self.property("dragOver")) == active:
+            return
+        self.setProperty("dragOver", active)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.update()
 
     def mouseDoubleClickEvent(self, event):
         if event.button() == _LEFT_BUTTON:
@@ -555,13 +594,30 @@ class GroupButton(QToolButton):
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasFormat(_MIME):
-            event.acceptProposedAction()
+            self._set_drag_over(True)
+            event.setDropAction(DROP_ACTION_MOVE)
+            event.accept()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasFormat(_MIME):
+            event.setDropAction(DROP_ACTION_MOVE)
+            event.accept()
+        else:
+            event.ignore()
+
+    def dragLeaveEvent(self, event):
+        self._set_drag_over(False)
+        super().dragLeaveEvent(event)
 
     def dropEvent(self, event):
+        self._set_drag_over(False)
         if event.mimeData().hasFormat(_MIME):
             tool_id = bytes(event.mimeData().data(_MIME)).decode("utf-8")
             self.owner.move_tool(tool_id, self.group["id"])
-            event.acceptProposedAction()
+            event.setDropAction(DROP_ACTION_MOVE)
+            event.accept()
 
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -642,11 +698,7 @@ class DMSToolKitWidget(QWidget):
         self.sync_states()
 
     def open_popup(self, group_button):
-        if self.popup is not None:
-            old = self.popup
-            self.popup = None
-            old.close()
-            old.deleteLater()
+        self._close_popup()
         self.popup = ToolPopup(group_button.group, self.buttons, self)
         anchor = group_button.mapToGlobal(
             QPoint(group_button.width(), 0)
@@ -656,9 +708,32 @@ class DMSToolKitWidget(QWidget):
             lambda _obj=None, popup=self.popup: self._popup_closed(popup)
         )
 
+    def _close_popup(self):
+        popup = self.popup
+        self.popup = None
+        if popup is not None:
+            popup.close()
+            popup.deleteLater()
+
     def _popup_closed(self, popup):
         if self.popup is popup:
             self.popup = None
+
+    def activate_tool(self, native):
+        activate_native(native)
+        self.sync_states()
+
+    def choose_tool(self, group, tool_id):
+        native = self.buttons.get(tool_id)
+        if native is None or not native.isEnabled():
+            return
+        if tool_id in group.get("tools", []):
+            group["default"] = tool_id
+            save_groups(self.groups)
+        self._close_popup()
+        self.activate_tool(native)
+        # The group icon must immediately show the newly chosen default tool.
+        self._rebuild()
 
     def move_tool(self, tool_id, target_group):
         if tool_id not in self.buttons:
