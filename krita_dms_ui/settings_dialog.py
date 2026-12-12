@@ -344,8 +344,8 @@ class DMSSettingsDialog(QDialog):
         left.setObjectName("dmsGroupColumn")
         left.setFixedWidth(230)
         left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(10, 10, 10, 10)
-        left_layout.setSpacing(8)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setSpacing(6)
 
         left_layout.addWidget(self._group_title("分组"))
 
@@ -424,8 +424,8 @@ class DMSSettingsDialog(QDialog):
         current_box.addWidget(self._group_title("组内工具"))
         self._group_tools = QListWidget()
         self._group_tools.setObjectName("dmsGroupToolList")
-        self._group_tools.setIconSize(QSize(18, 18))
-        self._group_tools.setMinimumHeight(180)
+        self._group_tools.setIconSize(QSize(20, 20))
+        self._group_tools.setMinimumHeight(220)
         self._group_tools.itemDoubleClicked.connect(
             lambda _item: self._move_selected_out()
         )
@@ -448,8 +448,8 @@ class DMSSettingsDialog(QDialog):
         pool_box.addWidget(self._group_title("其他工具"))
         self._pool_tools = QListWidget()
         self._pool_tools.setObjectName("dmsGroupToolPool")
-        self._pool_tools.setIconSize(QSize(18, 18))
-        self._pool_tools.setMinimumHeight(180)
+        self._pool_tools.setIconSize(QSize(20, 20))
+        self._pool_tools.setMinimumHeight(220)
         self._pool_tools.itemDoubleClicked.connect(
             lambda _item: self._move_selected_in()
         )
@@ -505,9 +505,12 @@ class DMSSettingsDialog(QDialog):
         for group in self._groups:
             item = QListWidgetItem(self._group_icon(group), self._group_text(group))
             item.setData(_USER_ROLE, group["id"])
-            item.setToolTip(
-                f"{group.get('name') or '未命名组'} · {len(group.get('tools', []))} 个工具"
-            )
+            # 固定行高：字体/DPI 不同时图标和文字也不会挤到相邻行，
+            # 行距比默认更松一点，避免看起来叠在一起。
+            item.setSizeHint(QSize(0, 32))
+            # 不再给分组行挂 tooltip：名字和工具数已经写在行里，
+            # 悬停气泡的形状和列表行一样，浮上来会盖住相邻分组，
+            # 看起来像两行叠在一起。
             self._group_list.addItem(item)
             if group["id"] == target:
                 self._group_list.setCurrentItem(item)
@@ -563,6 +566,7 @@ class DMSSettingsDialog(QDialog):
         text = tool_label(button) if button is not None else tool_id
         item = QListWidgetItem(icon, text)
         item.setData(_USER_ROLE, tool_id)
+        item.setSizeHint(QSize(0, 32))
         if button is not None:
             item.setToolTip(button.toolTip() or text)
         return item
@@ -574,9 +578,6 @@ class DMSSettingsDialog(QDialog):
             return
         item.setText(self._group_text(group))
         item.setIcon(self._group_icon(group))
-        item.setToolTip(
-            f"{group.get('name') or '未命名组'} · {len(group.get('tools', []))} 个工具"
-        )
 
     def _update_move_buttons(self, *_):
         group = self._current_group()

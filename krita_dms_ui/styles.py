@@ -473,24 +473,38 @@ QScrollArea#dmsToolScroll > QWidget > QWidget { background: transparent; }
 QDialog#dmsNewGroupDialog { background-color: {{BG}}; }
 QWidget#dmsGroupEditor { background: transparent; }
 QFrame#dmsGroupColumn {
-    background-color: {{SURFACE_CONTAINER_HIGH}};
-    border: 1px solid {{BORDER}};
-    border-radius: 10px;
+    background: transparent;
+    border: none;
+    border-radius: 0px;
 }
 QListWidget#dmsGroupList,
 QListWidget#dmsGroupToolList,
 QListWidget#dmsGroupToolPool {
     background-color: {{BG}};
     border: 1px solid {{BORDER}};
-    border-radius: 8px;
-    padding: 4px;
+    border-radius: 2px;
+    padding: 2px;
 }
 QListWidget#dmsGroupList::item,
 QListWidget#dmsGroupToolList::item,
 QListWidget#dmsGroupToolPool::item {
-    border-radius: 6px;
-    padding: 5px 6px;
-    margin: 1px 0px;
+    border-radius: 4px;
+    padding: 3px 4px;
+    margin: 0px;
+    min-height: 20px;
+}
+/* 行悬停 / 选中按原生「配置工具栏」的平面列表处理：
+   细条紧贴列表边缘，选中用中性灰而不是主色圆条。 */
+QListWidget#dmsGroupList::item:hover:!selected,
+QListWidget#dmsGroupToolList::item:hover:!selected,
+QListWidget#dmsGroupToolPool::item:hover:!selected {
+    background-color: {{HOVER_BG}};
+}
+QListWidget#dmsGroupList::item:selected,
+QListWidget#dmsGroupToolList::item:selected,
+QListWidget#dmsGroupToolPool::item:selected {
+    background-color: {{SURFACE_CONTAINER_HIGHEST}};
+    color: {{TEXT}};
 }
 
 /* ====== 复选框 / 单选按钮 ======

@@ -26,7 +26,7 @@
 
 > 本人作画环境：Laptop、CachyOS + niri + dms、Krita 6.x、Wacom数位板。
 
-当前版本：**1.13.2**
+当前版本：**1.13.3**
 
 ## 示例
 
