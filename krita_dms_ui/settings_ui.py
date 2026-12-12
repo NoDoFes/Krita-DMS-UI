@@ -137,7 +137,7 @@ def setup_ui_settings(window, extension):
     action_settings.setToolTip("打开 DMS UI 设置（工具箱）")
     action_settings.triggered.connect(
         lambda _checked=False, q=qwin, ext=extension: open_settings_dialog(
-            q, ext, page=1
+            q, ext
         )
     )
     menubar.addAction(action_settings)
@@ -147,9 +147,9 @@ def setup_ui_settings(window, extension):
     apply_menu_visibility_settings(qwin)
 
 
-def open_settings_dialog(qwin, extension, page=1):
-    """打开独立的 DMS UI 设置窗口，默认落在工具箱页。"""
+def open_settings_dialog(qwin, extension):
+    """打开独立的 DMS UI 单页设置窗口。"""
     # 延迟导入：settings_dialog 依赖本模块的设置键与读写函数。
     from .settings_dialog import DMSSettingsDialog
 
-    DMSSettingsDialog(qwin, extension, page=page).exec()
+    DMSSettingsDialog(qwin, extension).exec()

@@ -1,22 +1,18 @@
 """DMS UI 设置窗口。
 
-把原来散在 ``DMS UI`` 菜单里的开关收进一个独立窗口：左侧分类，
-右侧页面，底部「恢复默认值 / 取消 / 确定」，与 Krita 自己的配置
-对话框保持同样的信息层级。
+把菜单、界面和工具栏设置合并到一个单页窗口：左侧是菜单 / 行为，
+右侧是工具栏分组编辑器，底部固定「恢复默认值 / 取消 / 确定」。
 """
 
 from krita import Krita
 
-from .hacks import patch_dock_titles
 from .qt_compat import (
-    DOCK_FLOATABLE,
     NO_FRAME,
     SCROLLBAR_AS_NEEDED,
     WA_DELETE_ON_CLOSE,
     QCheckBox,
     QComboBox,
     QDialog,
-    QDockWidget,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -30,7 +26,6 @@ from .qt_compat import (
     QScrollArea,
     QSize,
     QSpinBox,
-    QStackedWidget,
     QVBoxLayout,
     QWidget,
     Qt,
@@ -69,13 +64,6 @@ _YES_BUTTON = (
     if hasattr(QMessageBox, "StandardButton")
     else QMessageBox.Yes
 )
-
-
-def _themed_icon(name, fallback=None):
-    icon = QIcon.fromTheme(name)
-    if icon.isNull() and fallback:
-        icon = QIcon.fromTheme(fallback)
-    return icon
 
 
 class NewGroupDialog(QDialog):
@@ -159,7 +147,7 @@ class NewGroupDialog(QDialog):
 class DMSSettingsDialog(QDialog):
     """DMS UI 的设置窗口。"""
 
-    def __init__(self, qwin, extension, page=1):
+    def __init__(self, qwin, extension):
         super().__init__(qwin)
         self.qwin = qwin
         self.extension = extension
@@ -169,134 +157,58 @@ class DMSSettingsDialog(QDialog):
         self._current_group_id = None
         self._loading_group = False
         self._menu_boxes = {}
-        self._dock_boxes = {}
-        self._initial_page = max(0, min(page, 2))
 
         self.setObjectName("dmsSettingsDialog")
         self.setWindowTitle("DMS UI 设置")
         self.setAttribute(WA_DELETE_ON_CLOSE, True)
-        self.resize(960, 760)
-        self.setMinimumSize(780, 600)
+        self.resize(1000, 780)
+        self.setMinimumSize(880, 640)
 
         self._build()
 
     # ---- 布局 ----------------------------------------------------------
 
     def _build(self):
-        outer = QHBoxLayout(self)
+        outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        content = QWidget()
-        content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(0)
+        page = QWidget()
+        page.setObjectName("dmsSettingsPage")
+        page_layout = QVBoxLayout(page)
+        page_layout.setContentsMargins(28, 24, 28, 20)
+        page_layout.setSpacing(16)
 
-        self.stack = QStackedWidget()
-        self.stack.addWidget(self._build_general_page())
-        self.stack.addWidget(self._build_toolbox_page())
-        self.stack.addWidget(self._build_dock_page())
-        content_layout.addWidget(self.stack, 1)
+        page_layout.addWidget(self._page_title("DMS UI 设置"))
+        page_layout.addWidget(
+            self._page_hint(
+                "菜单、界面和工具栏设置集中在同一页；修改后点「确定」生效。"
+            )
+        )
+
+        body = QHBoxLayout()
+        body.setSpacing(20)
+
+        left = QWidget()
+        left.setFixedWidth(310)
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setSpacing(16)
+        left_layout.addWidget(self._build_menu_card())
+        left_layout.addWidget(self._build_behavior_card())
+        left_layout.addStretch(1)
+
+        body.addWidget(left, 0)
+        body.addWidget(self._build_toolbox_card(), 1)
+        page_layout.addLayout(body, 1)
+
+        outer.addWidget(self._wrap_page(page), 1)
 
         footer = QWidget()
         footer_layout = QHBoxLayout(footer)
         footer_layout.setContentsMargins(28, 10, 28, 16)
         footer_layout.addLayout(self._build_footer())
-        content_layout.addWidget(footer)
-
-        outer.addWidget(self._build_sidebar())
-        outer.addWidget(content, 1)
-        self.nav.setCurrentRow(self._initial_page)
-
-    def _build_sidebar(self):
-        sidebar = QFrame()
-        sidebar.setObjectName("dmsSettingsSidebar")
-        sidebar.setFixedWidth(200)
-
-        layout = QVBoxLayout(sidebar)
-        layout.setContentsMargins(12, 16, 12, 12)
-        layout.setSpacing(10)
-
-        brand = QLabel("DMS UI")
-        brand.setObjectName("dmsSettingsBrand")
-        layout.addWidget(brand)
-
-        self.nav = QListWidget()
-        self.nav.setObjectName("dmsSettingsNav")
-        self.nav.setIconSize(QSize(18, 18))
-        self.nav.setSpacing(2)
-        self.nav.setUniformItemSizes(True)
-        self.nav.addItem(
-            QListWidgetItem(
-                _themed_icon("preferences-system", "settings-configure"), "常规"
-            )
-        )
-        self.nav.addItem(
-            QListWidgetItem(
-                _themed_icon("tools-wizard", "applications-graphics"), "工具栏"
-            )
-        )
-        self.nav.addItem(
-            QListWidgetItem(
-                _themed_icon("preferences-system-windows", "window-new"), "面板"
-            )
-        )
-        self.nav.currentRowChanged.connect(self._on_nav_changed)
-        layout.addWidget(self.nav, 1)
-        return sidebar
-
-    def _build_general_page(self):
-        page = QWidget()
-        page.setObjectName("dmsSettingsPage")
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(28, 24, 28, 20)
-        layout.setSpacing(16)
-
-        layout.addWidget(self._page_title("常规"))
-        layout.addWidget(
-            self._page_hint(
-                "控制顶部菜单栏和菜单弹出行为；点击「确定」后生效。"
-            )
-        )
-        layout.addWidget(self._build_menu_card())
-        layout.addWidget(self._build_behavior_card())
-        layout.addStretch(1)
-        return self._wrap_page(page)
-
-    def _build_toolbox_page(self):
-        page = QWidget()
-        page.setObjectName("dmsSettingsPage")
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(28, 24, 28, 20)
-        layout.setSpacing(16)
-
-        layout.addWidget(self._page_title("工具栏"))
-        layout.addWidget(
-            self._page_hint(
-                "左侧栏只显示每个分组的代表图标：单击使用默认工具，"
-                "双击在工具栏右侧打开工具选择窗口。"
-            )
-        )
-        layout.addWidget(self._build_toolbox_card(), 1)
-        return self._wrap_page(page)
-
-    def _build_dock_page(self):
-        page = QWidget()
-        page.setObjectName("dmsSettingsPage")
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(28, 24, 28, 20)
-        layout.setSpacing(16)
-
-        layout.addWidget(self._page_title("面板"))
-        layout.addWidget(
-            self._page_hint(
-                "勾选后浮动，取消后停靠；也可以直接双击面板标签页切换。"
-                "停靠时会隐藏重复的标题栏。"
-            )
-        )
-        layout.addWidget(self._build_dock_card())
-        layout.addStretch(1)
-        return self._wrap_page(page)
+        outer.addWidget(footer)
 
     def _wrap_page(self, page):
         scroll = QScrollArea()
@@ -328,7 +240,7 @@ class DMSSettingsDialog(QDialog):
             box = QCheckBox(menu_name)
             box.setChecked(read_bool_setting(f"show_{menu_name}", default=True))
             self._menu_boxes[menu_name] = box
-            grid.addWidget(box, index // 3, index % 3)
+            grid.addWidget(box, index // 2, index % 2)
 
         layout.addLayout(grid)
         return card
@@ -358,44 +270,6 @@ class DMSSettingsDialog(QDialog):
         )
         layout.addWidget(self._animation_box)
 
-        return card
-
-    def _build_dock_card(self):
-        card = QFrame()
-        card.setObjectName("dmsSettingsCard")
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(16, 14, 16, 16)
-        layout.setSpacing(8)
-
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 4, 0, 0)
-        grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(4)
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1)
-
-        docks = [
-            dock
-            for dock in self.qwin.findChildren(QDockWidget)
-            if dock.windowTitle().strip()
-            and dock.features() & DOCK_FLOATABLE
-        ]
-        docks.sort(key=lambda d: d.windowTitle().replace("&", "").casefold())
-
-        for index, dock in enumerate(docks):
-            title = dock.windowTitle().replace("&", "").strip()
-            box = QCheckBox(title)
-            box.setChecked(dock.isFloating())
-            box.setToolTip("勾选后浮动，取消后停靠。")
-            self._dock_boxes[dock] = box
-            grid.addWidget(box, index // 2, index % 2)
-
-        if not docks:
-            empty = QLabel("未找到可浮动的面板。")
-            empty.setObjectName("dmsSettingsPageHint")
-            layout.addWidget(empty)
-        else:
-            layout.addLayout(grid)
         return card
 
     def _build_toolbox_size_row(self, layout):
@@ -482,7 +356,7 @@ class DMSSettingsDialog(QDialog):
         self._group_list = QListWidget()
         self._group_list.setObjectName("dmsGroupList")
         self._group_list.setIconSize(QSize(20, 20))
-        self._group_list.setMinimumHeight(190)
+        self._group_list.setMinimumHeight(300)
         self._group_list.currentItemChanged.connect(self._on_group_selected)
         left_layout.addWidget(self._group_list, 1)
 
@@ -542,7 +416,7 @@ class DMSSettingsDialog(QDialog):
 
         right_layout.addWidget(
             self._page_hint(
-                "默认工具决定左侧栏的代表图标；双击组内工具可直接设为默认。"
+                "默认工具决定左侧栏的代表图标；在下方列表双击可把工具移入或移出分组。"
             )
         )
 
@@ -555,7 +429,7 @@ class DMSSettingsDialog(QDialog):
         self._group_tools = QListWidget()
         self._group_tools.setObjectName("dmsGroupToolList")
         self._group_tools.setIconSize(QSize(18, 18))
-        self._group_tools.setMinimumHeight(160)
+        self._group_tools.setMinimumHeight(180)
         self._group_tools.itemDoubleClicked.connect(
             lambda _item: self._move_selected_out()
         )
@@ -579,7 +453,7 @@ class DMSSettingsDialog(QDialog):
         self._pool_tools = QListWidget()
         self._pool_tools.setObjectName("dmsGroupToolPool")
         self._pool_tools.setIconSize(QSize(18, 18))
-        self._pool_tools.setMinimumHeight(160)
+        self._pool_tools.setMinimumHeight(180)
         self._pool_tools.itemDoubleClicked.connect(
             lambda _item: self._move_selected_in()
         )
@@ -887,7 +761,7 @@ class DMSSettingsDialog(QDialog):
         reset = QPushButton("恢复默认值")
         reset.setObjectName("dmsSettingsReset")
         reset.setAutoDefault(False)
-        reset.clicked.connect(self._reset_current_page)
+        reset.clicked.connect(self._reset_settings)
         row.addWidget(reset)
         row.addStretch(1)
 
@@ -908,27 +782,17 @@ class DMSSettingsDialog(QDialog):
 
     # ---- 交互 ----------------------------------------------------------
 
-    def _on_nav_changed(self, row):
-        if hasattr(self, "stack") and 0 <= row < self.stack.count():
-            self.stack.setCurrentIndex(row)
-
-    def _reset_current_page(self):
-        row = self.stack.currentIndex()
-        if row == 0:
-            for box in self._menu_boxes.values():
-                box.setChecked(True)
-            self._shortcut_box.setChecked(True)
-            self._animation_box.setChecked(True)
-        elif row == 1:
-            self._width_spin.setValue(DEFAULT_TOOLBOX_WIDTH)
-            self._toolkit_box.setChecked(True)
-            if self._tool_buttons:
-                self._groups = default_groups(self._tool_buttons)
-                self._current_group_id = None
-                self._refresh_group_list()
-        else:
-            for box in self._dock_boxes.values():
-                box.setChecked(False)
+    def _reset_settings(self):
+        for box in self._menu_boxes.values():
+            box.setChecked(True)
+        self._shortcut_box.setChecked(True)
+        self._animation_box.setChecked(True)
+        self._width_spin.setValue(DEFAULT_TOOLBOX_WIDTH)
+        self._toolkit_box.setChecked(True)
+        if self._tool_buttons:
+            self._groups = default_groups(self._tool_buttons)
+            self._current_group_id = None
+            self._refresh_group_list()
 
     # ---- 保存 ----------------------------------------------------------
 
@@ -939,11 +803,6 @@ class DMSSettingsDialog(QDialog):
         if self._tool_buttons and self._groups:
             groups = normalize_groups(self._groups, self._tool_buttons)
             save_groups(groups)
-
-        for dock, box in self._dock_boxes.items():
-            dock.setFloating(box.isChecked())
-        if self._dock_boxes:
-            patch_dock_titles(self.qwin)
 
         for menu_name, box in self._menu_boxes.items():
             write_bool_setting(f"show_{menu_name}", box.isChecked())
