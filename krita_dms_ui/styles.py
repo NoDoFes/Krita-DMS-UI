@@ -253,10 +253,6 @@ QToolButton#dmsToolkitGroupButton {
 QToolButton#dmsToolkitGroupButton:hover { background-color: {{SURFACE_CONTAINER_HIGH}}; }
 QToolButton#dmsToolkitGroupButton:pressed { background-color: {{SURFACE_CONTAINER_HIGHEST}}; }
 QToolButton#dmsToolkitGroupButton:checked { background-color: {{PRIMARY_CONTAINER}}; }
-QToolButton#dmsToolkitGroupButton[dragOver="true"] {
-    background-color: {{PRIMARY_CONTAINER}};
-    border-color: {{PRIMARY}};
-}
 QToolButton#dmsToolkitGroupButton:disabled { background: transparent; }
 QWidget#dmsToolkitPopup { background: transparent; }
 QFrame#dmsToolkitPopupPanel {
@@ -264,33 +260,16 @@ QFrame#dmsToolkitPopupPanel {
     border: 1px solid {{BORDER}};
     border-radius: 14px;
 }
-QLabel#dmsToolkitPopupTitle {
-    color: {{TEXT}};
-    font-size: 14px;
-    font-weight: 600;
-}
-QLabel#dmsToolkitPopupHint { color: {{ON_SURFACE_VARIANT}}; font-size: 11px; }
-QToolButton#dmsToolkitPopupClose {
-    background: transparent;
-    border: none;
-    border-radius: 10px;
-    padding: 2px 6px;
-    color: {{ON_SURFACE_VARIANT}};
-    font-weight: 600;
-}
-QToolButton#dmsToolkitPopupClose:hover { background-color: {{HOVER_BG}}; color: {{TEXT}}; }
 QToolButton#dmsToolkitToolTile {
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 10px;
-    padding: 5px 6px 6px;
-    color: {{TEXT}};
-    font-size: 12px;
+    border-radius: 12px;
+    padding: 3px;
 }
 QToolButton#dmsToolkitToolTile:hover { background-color: {{SURFACE_CONTAINER_HIGHEST}}; }
 QToolButton#dmsToolkitToolTile:checked {
     background-color: {{PRIMARY_CONTAINER}};
-    color: {{ON_PRIMARY_CONTAINER}};
+    border-color: {{PRIMARY}};
 }
 
 /* 笔刷编辑器右上角：保存/覆盖预设即使未悬停也保持 M3 面板。 */

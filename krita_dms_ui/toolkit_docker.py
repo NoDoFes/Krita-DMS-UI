@@ -17,7 +17,6 @@ from .qt_compat import (
     ALIGN_HCENTER,
     ANTIALIASING,
     COLOR_ROLE,
-    DROP_ACTION_MOVE,
     HIDE_EVENT,
     NO_BRUSH,
     NO_FRAME,
@@ -27,14 +26,9 @@ from .qt_compat import (
     ROUND_CAP,
     ROUND_JOIN,
     SHOW_EVENT,
-    TEXT_UNDER_ICON,
     QApplication,
-    QDrag,
     QFrame,
     QGridLayout,
-    QHBoxLayout,
-    QLabel,
-    QMimeData,
     QObject,
     QPainter,
     QPainterPath,
@@ -63,7 +57,6 @@ from .toolbox_tools import (
     tool_label,
 )
 
-_MIME = "application/x-dms-tool"
 _ICON = 22
 
 # (id, 名称, objectName 关键词, 工具短名关键词, 默认工具)
@@ -181,12 +174,6 @@ _POPUP_FLAGS = (
     if hasattr(Qt, "WindowType")
     else Qt.Popup | Qt.FramelessWindowHint
 )
-
-
-def _event_pos(event):
-    if hasattr(event, "position"):
-        return event.position().toPoint()
-    return event.pos()
 
 
 def activate_native(native):
@@ -365,19 +352,16 @@ def save_groups(groups):
 
 
 class PopupToolButton(QToolButton):
-    """工具选择窗口里的一个工具磁贴（图标 + 名称）。单击选择，可拖到其他组。"""
+    """工具选择窗口里的纯图标磁贴。单击选择当前分组工具。"""
 
     def __init__(self, native, popup):
         super().__init__(popup)
         self.native = native
         self.popup = popup
-        self._press = None
         self.setObjectName("dmsToolkitToolTile")
         self.setIcon(native.icon())
         icon_size = max(12, int(getattr(popup.owner, "icon_size", _ICON)))
         self.setIconSize(QSize(icon_size, icon_size))
-        self.setText(tool_label(native))
-        self.setToolButtonStyle(TEXT_UNDER_ICON)
         self.setToolTip(native.toolTip() or tool_label(native))
         self.setEnabled(native.isEnabled())
         self.setCheckable(True)
@@ -385,9 +369,9 @@ class PopupToolButton(QToolButton):
         self.setAutoRaise(True)
         self.setCursor(POINTING_HAND)
         self.setFocusPolicy(NO_FOCUS)
-        # 磁贴比旧版更宽、图标与左侧栏一致，避免中文被省略号截断，
-        # 也避免组内工具图标看起来比默认工具更大。
-        self.setFixedSize(112, max(60, icon_size + 38))
+        # 纯图标磁贴：只比图标多留一点点击边距，让弹窗尽量紧凑。
+        tile = max(40, icon_size + 18)
+        self.setFixedSize(tile, tile)
         self.clicked.connect(self._clicked)
 
     def _clicked(self):
@@ -396,37 +380,6 @@ class PopupToolButton(QToolButton):
         self.popup.owner.choose_tool(
             self.popup.group, self.native.objectName()
         )
-
-    def mousePressEvent(self, event):
-        if event.button() == _LEFT_BUTTON:
-            self._press = _event_pos(event)
-        super().mousePressEvent(event)
-
-    def mouseReleaseEvent(self, event):
-        self._press = None
-        super().mouseReleaseEvent(event)
-
-    def mouseMoveEvent(self, event):
-        if self._press is None:
-            return super().mouseMoveEvent(event)
-        if (_event_pos(event) - self._press).manhattanLength() < QApplication.startDragDistance():
-            return super().mouseMoveEvent(event)
-        self._press = None
-        drag = QDrag(self)
-        mime = QMimeData()
-        mime.setData(_MIME, self.native.objectName().encode("utf-8"))
-        drag.setMimeData(mime)
-        pixmap = self.icon().pixmap(self.iconSize())
-        if not pixmap.isNull():
-            drag.setPixmap(pixmap)
-        owner = self.popup.owner
-        # A Qt.Popup keeps the mouse grab while it is visible, which can stop
-        # the rail buttons from receiving the drop. Close it for the duration
-        # of the drag (without deleting the tile that owns this QDrag) and
-        # clean it up afterwards.
-        self.popup.close()
-        drag.exec(DROP_ACTION_MOVE)
-        owner._close_popup()
 
 
 class ToolPopup(QWidget):
@@ -447,62 +400,35 @@ class ToolPopup(QWidget):
         panel.setObjectName("dmsToolkitPopupPanel")
         outer.addWidget(panel)
 
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(8)
-
-        header = QHBoxLayout()
-        header.setSpacing(8)
-        title = QLabel(group["name"])
-        title.setObjectName("dmsToolkitPopupTitle")
-        header.addWidget(title)
-        hint = QLabel("选择组内工具")
-        hint.setObjectName("dmsToolkitPopupHint")
-        header.addWidget(hint)
-        header.addStretch(1)
-        close = QToolButton()
-        close.setObjectName("dmsToolkitPopupClose")
-        close.setText("✕")
-        close.setCursor(POINTING_HAND)
-        close.setFocusPolicy(NO_FOCUS)
-        close.setToolTip("关闭")
-        close.clicked.connect(self.close)
-        header.addWidget(close)
-        layout.addLayout(header)
-
         tools = [
             buttons[tool_id]
             for tool_id in group["tools"]
             if tool_id in buttons and not buttons[tool_id].isHidden()
         ]
-        if tools:
-            # 少于 6 个工具时不挤成三列，给中文名称留足宽度。
-            count = len(tools)
-            if count <= 2:
-                columns = count
-            elif count <= 6:
-                columns = 2
-            else:
-                columns = 3
-            grid = QGridLayout()
-            grid.setContentsMargins(0, 2, 0, 0)
-            grid.setHorizontalSpacing(4)
-            grid.setVerticalSpacing(4)
-            for index, native in enumerate(tools):
-                grid.addWidget(
-                    PopupToolButton(native, self),
-                    index // columns,
-                    index % columns,
-                )
-            layout.addLayout(grid)
+        if not tools:
+            self.setFixedSize(56, 56)
+            return
 
-            footer = QLabel("拖动工具图标可以移动到其他分组")
-            footer.setObjectName("dmsToolkitPopupHint")
-            layout.addWidget(footer)
+        # 纯图标网格：1 个一行，2-4 个两列，5-9 个三列，更多用四列。
+        count = len(tools)
+        if count == 1:
+            columns = 1
+        elif count <= 4:
+            columns = 2
+        elif count <= 9:
+            columns = 3
         else:
-            empty = QLabel("当前图层没有可用的分组工具。")
-            empty.setObjectName("dmsToolkitPopupHint")
-            layout.addWidget(empty)
+            columns = 4
+        grid = QGridLayout(panel)
+        grid.setContentsMargins(6, 6, 6, 6)
+        grid.setHorizontalSpacing(3)
+        grid.setVerticalSpacing(3)
+        for index, native in enumerate(tools):
+            grid.addWidget(
+                PopupToolButton(native, self),
+                index // columns,
+                index % columns,
+            )
 
         self.adjustSize()
 
@@ -529,7 +455,7 @@ class ToolPopup(QWidget):
 
 
 class GroupButton(QToolButton):
-    """左侧分组按钮：一个代表图标 + 右下角小三角提示还有子工具。"""
+    """左侧分组按钮：一个代表图标 + 右下角折角提示还有子工具。"""
 
     def __init__(self, group, owner):
         super().__init__(owner)
@@ -541,7 +467,6 @@ class GroupButton(QToolButton):
         self.setAutoRaise(True)
         self.setCursor(POINTING_HAND)
         self.setFocusPolicy(NO_FOCUS)
-        self.setAcceptDrops(True)
         self.clicked.connect(self._activate)
         self.apply_icon_size()
 
@@ -595,14 +520,6 @@ class GroupButton(QToolButton):
         if native is not None:
             self.owner.activate_tool(native)
 
-    def _set_drag_over(self, active):
-        if bool(self.property("dragOver")) == active:
-            return
-        self.setProperty("dragOver", active)
-        self.style().unpolish(self)
-        self.style().polish(self)
-        self.update()
-
     def mouseDoubleClickEvent(self, event):
         if event.button() == _LEFT_BUTTON:
             self.owner.open_popup(self)
@@ -610,61 +527,30 @@ class GroupButton(QToolButton):
             return
         super().mouseDoubleClickEvent(event)
 
-    def dragEnterEvent(self, event):
-        if event.mimeData().hasFormat(_MIME):
-            self._set_drag_over(True)
-            event.setDropAction(DROP_ACTION_MOVE)
-            event.accept()
-        else:
-            event.ignore()
-
-    def dragMoveEvent(self, event):
-        if event.mimeData().hasFormat(_MIME):
-            event.setDropAction(DROP_ACTION_MOVE)
-            event.accept()
-        else:
-            event.ignore()
-
-    def dragLeaveEvent(self, event):
-        self._set_drag_over(False)
-        super().dragLeaveEvent(event)
-
-    def dropEvent(self, event):
-        self._set_drag_over(False)
-        if event.mimeData().hasFormat(_MIME):
-            tool_id = bytes(event.mimeData().data(_MIME)).decode("utf-8")
-            self.owner.move_tool(tool_id, self.group["id"])
-            event.setDropAction(DROP_ACTION_MOVE)
-            event.accept()
-
     def paintEvent(self, event):
         super().paintEvent(event)
         if len(self.group.get("tools", [])) <= 1:
             return
         painter = QPainter(self)
         painter.setRenderHint(ANTIALIASING, True)
-        role = (
-            COLOR_ROLE.HighlightedText
-            if self.isChecked()
-            else COLOR_ROLE.WindowText
-        )
-        color = self.palette().color(role)
-        color.setAlphaF(0.72 if self.isChecked() else 0.52)
+        if self.isChecked():
+            color = self.palette().color(COLOR_ROLE.Highlight)
+            color.setAlphaF(1.0)
+        else:
+            color = self.palette().color(COLOR_ROLE.WindowText)
+            color.setAlphaF(0.55)
         width = self.width()
         height = self.height()
-        # 右下角用内缩的小折角，而不是顶到圆角上的实心三角，
-        # 这样和 10px 圆角按钮的轮廓更协调。
-        size = max(7.0, min(12.0, width * 0.18))
+        # 右下角的折角标记：只画两条边，圆头圆角，并留出圆角按钮的边距。
+        size = max(6.0, min(11.0, width * 0.16))
         margin = max(4.0, width * 0.11)
         right = width - margin
         bottom = height - margin
-        left = right - size
-        top = bottom - size * 0.56
         path = QPainterPath()
-        path.moveTo(QPointF(left, top))
-        path.lineTo(QPointF((left + right) / 2, bottom))
-        path.lineTo(QPointF(right, top))
-        pen = QPen(color, max(1.3, size * 0.16))
+        path.moveTo(QPointF(right - size, bottom))
+        path.lineTo(QPointF(right, bottom))
+        path.lineTo(QPointF(right, bottom - size))
+        pen = QPen(color, max(1.5, size * 0.20))
         pen.setCapStyle(ROUND_CAP)
         pen.setJoinStyle(ROUND_JOIN)
         painter.setPen(pen)
@@ -776,27 +662,6 @@ class DMSToolKitWidget(QWidget):
         if button is not None:
             button.setIcon(native.icon())
             button.update()
-
-    def move_tool(self, tool_id, target_group):
-        if tool_id not in self.buttons:
-            return
-        target = next((g for g in self.groups if g["id"] == target_group), None)
-        if target is None or tool_id in target["tools"]:
-            return
-
-        for group in self.groups:
-            if tool_id in group["tools"]:
-                group["tools"].remove(tool_id)
-                if group.get("default") == tool_id:
-                    group["default"] = group["tools"][0] if group["tools"] else ""
-        target["tools"].append(tool_id)
-        if not target.get("default"):
-            target["default"] = tool_id
-        self.groups = [
-            group for group in self.groups if group.get("tools")
-        ]
-        save_groups(self.groups)
-        self._rebuild()
 
     def sync_states(self, *_):
         if self._syncing:
