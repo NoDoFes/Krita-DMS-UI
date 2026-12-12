@@ -26,7 +26,7 @@ That is how krita-DMS-UI was born. I used Deepseek V4.1 Flash and MiniMax M4 to 
 
 > My painting setup: laptop, CachyOS + niri + DMS, Krita 6.x, Wacom tablet.
 
-Current version: **1.13.3**
+Current version: **1.13.4**
 
 ## Screenshots
 

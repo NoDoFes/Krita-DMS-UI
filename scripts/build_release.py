@@ -29,6 +29,8 @@ LICENSE = ROOT / "LICENSE"
 # 插件运行时依赖的扩展名 / 文件；包内其它文件默认不进入 release。
 PACKAGE_SUFFIXES = {".py"}
 PACKAGE_FILES = {"manual.html"}
+# 本地开发用的调试辅助文件，不进入发布包。
+PACKAGE_EXCLUDE = {"debug.py"}
 ICON_SUFFIXES = {".svg"}
 
 # 固定时间戳，保证同一份源码打出的 zip 内容一致。
@@ -51,6 +53,8 @@ def iter_payload():
         if "__pycache__" in path.parts:
             continue
         relative = path.relative_to(PACKAGE)
+        if relative.name in PACKAGE_EXCLUDE:
+            continue
         if relative.parts[0] == "assets":
             # 只保留样式表实际引用的图标；示例截图属于文档。
             if len(relative.parts) == 3 and relative.parts[1] == "icons":
