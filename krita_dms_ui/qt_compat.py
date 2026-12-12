@@ -263,6 +263,7 @@ ALIGN_LEFT = Qt.AlignmentFlag.AlignLeft if IS_QT6 else Qt.AlignLeft
 ALIGN_RIGHT = Qt.AlignmentFlag.AlignRight if IS_QT6 else Qt.AlignRight
 ALIGN_HCENTER = Qt.AlignmentFlag.AlignHCenter if IS_QT6 else Qt.AlignHCenter
 ALIGN_VCENTER = Qt.AlignmentFlag.AlignVCenter if IS_QT6 else Qt.AlignVCenter
+ALIGN_TOP = Qt.AlignmentFlag.AlignTop if IS_QT6 else Qt.AlignTop
 
 # ---- QTextDocument：NodeToolTip 预览卡片排版 ----
 TEXT_LENGTH_TYPE = QTextLength.Type if IS_QT6 else QTextLength

@@ -10,11 +10,15 @@
 """
 
 import json
+import math
 
 from krita import Krita
 
 from .qt_compat import (
     ALIGN_HCENTER,
+    ALIGN_LEFT,
+    ALIGN_TOP,
+    ALIGN_VCENTER,
     ANTIALIASING,
     COLOR_ROLE,
     HIDE_EVENT,
@@ -595,11 +599,12 @@ class DMSToolKitWidget(QWidget):
         )
         self.icon_size = max(12, min(64, self.icon_size))
         self.setMinimumWidth(self.icon_size + 24)
+        self.setMinimumHeight(self.icon_size + 20)
 
         self.setObjectName("dmsToolkit")
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(4, 4, 4, 4)
-        outer.setSpacing(4)
+        outer.setContentsMargins(2, 2, 2, 2)
+        outer.setSpacing(2)
 
         self.scroll = QScrollArea()
         self.scroll.setObjectName("dmsToolkitScroll")
@@ -610,10 +615,10 @@ class DMSToolKitWidget(QWidget):
 
         content = QWidget()
         content.setObjectName("dmsToolkitContent")
-        layout = QVBoxLayout(content)
-        layout.setContentsMargins(0, 2, 0, 2)
+        layout = QGridLayout(content)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
-        layout.addStretch(1)
+        layout.setAlignment(ALIGN_HCENTER | ALIGN_TOP)
         self.scroll.setWidget(content)
         self.group_layout = layout
         self._connect()
@@ -625,6 +630,10 @@ class DMSToolKitWidget(QWidget):
         self._icon_timer.setInterval(250)
         self._icon_timer.timeout.connect(self._sync_icon_size)
         self._icon_timer.start()
+        self._reflow_timer = QTimer(self)
+        self._reflow_timer.setSingleShot(True)
+        self._reflow_timer.setInterval(0)
+        self._reflow_timer.timeout.connect(self._layout_groups)
 
     def _rebuild(self):
         self.display_defaults.clear()
@@ -636,10 +645,67 @@ class DMSToolKitWidget(QWidget):
         for group in self.groups:
             button = GroupButton(group, self)
             self.group_buttons[group["id"]] = button
-            self.group_layout.insertWidget(
-                self.group_layout.count() - 1, button, 0, ALIGN_HCENTER
-            )
+        self._layout_groups()
         self.sync_states()
+
+    def _layout_groups(self):
+        """Reflow the rail for left/right vertical or top/bottom horizontal docks.
+
+        Krita moves the same toolbox docker between narrow side docks and wide
+        top/bottom docks. A fixed single column wastes that space, so choose a
+        grid that uses the current viewport width and height while keeping the
+        group order. A narrow side dock still gets one column.
+        """
+        if not hasattr(self, "group_layout") or not self.group_buttons:
+            return
+        while self.group_layout.count():
+            self.group_layout.takeAt(0)
+        buttons = list(self.group_buttons.values())
+        count = len(buttons)
+        tile = max(max(button.width(), button.height()) for button in buttons)
+        spacing = max(1, self.group_layout.spacing())
+        viewport = self.scroll.viewport()
+        margins = self.group_layout.contentsMargins()
+        width = max(
+            tile,
+            viewport.width() - margins.left() - margins.right(),
+        )
+        height = max(
+            tile,
+            viewport.height() - margins.top() - margins.bottom(),
+        )
+        fit_columns = max(1, (width + spacing) // (tile + spacing))
+        fit_rows = max(1, (height + spacing) // (tile + spacing))
+        # Prefer a balanced grid (roughly square) instead of one long strip,
+        # but never exceed the rows that actually fit in the dock.
+        target_rows = max(
+            1,
+            min(count, fit_rows, int(math.ceil(math.sqrt(count)))),
+        )
+        columns = max(1, min(fit_columns, int(math.ceil(count / target_rows))))
+        # A top/bottom dock reads like a native toolbar: start at the left.
+        # A vertical side rail stays centered in its narrow column.
+        horizontal = viewport.width() > viewport.height()
+        self.group_layout.setAlignment(
+            (ALIGN_LEFT if horizontal else ALIGN_HCENTER) | ALIGN_TOP
+        )
+        for index, button in enumerate(buttons):
+            self.group_layout.addWidget(
+                button,
+                index // columns,
+                index % columns,
+                ALIGN_HCENTER | ALIGN_VCENTER,
+            )
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._layout_groups()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # The dock can be shown before its final geometry is applied, especially
+        # when switching workspaces. Reflow once more after the layout settles.
+        self._reflow_timer.start()
 
     def open_popup(self, group_button):
         self._close_popup()
@@ -709,11 +775,14 @@ class DMSToolKitWidget(QWidget):
             return
         self.icon_size = width
         self.setMinimumWidth(width + 24)
+        self.setMinimumHeight(width + 20)
         if self.docker is not None:
             # 图标变大时给左侧栏留出足够的宽度；变小时保留当前宽度。
             self.docker.setMinimumWidth(width + 24)
+            self.docker.setMinimumHeight(width + 20)
         for button in self.group_buttons.values():
             button.apply_icon_size()
+        self._layout_groups()
         self._close_popup()
 
     def _connect(self):
