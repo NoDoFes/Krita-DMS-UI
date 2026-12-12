@@ -19,10 +19,13 @@ from .qt_compat import (
     COLOR_ROLE,
     DROP_ACTION_MOVE,
     HIDE_EVENT,
+    NO_BRUSH,
     NO_FRAME,
     NO_FOCUS,
     POINTING_HAND,
     SCROLLBAR_ALWAYS_OFF,
+    ROUND_CAP,
+    ROUND_JOIN,
     SHOW_EVENT,
     TEXT_UNDER_ICON,
     QApplication,
@@ -35,7 +38,9 @@ from .qt_compat import (
     QObject,
     QPainter,
     QPainterPath,
+    QPen,
     QPoint,
+    QPointF,
     QScrollArea,
     QSize,
     QTimer,
@@ -644,15 +649,27 @@ class GroupButton(QToolButton):
             else COLOR_ROLE.WindowText
         )
         color = self.palette().color(role)
-        color.setAlphaF(0.72 if self.isChecked() else 0.58)
-        path = QPainterPath()
+        color.setAlphaF(0.72 if self.isChecked() else 0.52)
         width = self.width()
         height = self.height()
-        path.moveTo(width - 11, height - 3)
-        path.lineTo(width - 3, height - 3)
-        path.lineTo(width - 3, height - 11)
-        path.closeSubpath()
-        painter.fillPath(path, color)
+        # 右下角用内缩的小折角，而不是顶到圆角上的实心三角，
+        # 这样和 10px 圆角按钮的轮廓更协调。
+        size = max(7.0, min(12.0, width * 0.18))
+        margin = max(4.0, width * 0.11)
+        right = width - margin
+        bottom = height - margin
+        left = right - size
+        top = bottom - size * 0.56
+        path = QPainterPath()
+        path.moveTo(QPointF(left, top))
+        path.lineTo(QPointF((left + right) / 2, bottom))
+        path.lineTo(QPointF(right, top))
+        pen = QPen(color, max(1.3, size * 0.16))
+        pen.setCapStyle(ROUND_CAP)
+        pen.setJoinStyle(ROUND_JOIN)
+        painter.setPen(pen)
+        painter.setBrush(NO_BRUSH)
+        painter.drawPath(path)
         painter.end()
 
 

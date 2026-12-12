@@ -19,7 +19,7 @@
 | 欢迎页 | 最近文件、社区链接和开始创作按钮使用局部 M3 行/卡片样式。见 [`patch_welcome_page()`](krita_dms_ui/hacks.py:273)。 | 链接文字、URL 和图标仍从 Krita 控件读取；整行按钮由插件创建并接管点击。原控件只隐藏保留，以便 Krita 更新图标和翻译。 |
 | 工作区选择弹窗 | 局部 M3 圆角面板和列表状态层，避免影响其他 `KisPopupButtonFrame`。见 [`_style_workspace_chooser()`](krita_dms_ui/hacks.py:609)。 | 工作区名称、资源数据、按钮及选择/保存逻辑。 |
 | 图层重命名 / 画布角度框 | 重命名框局部调整底色、描边和文字内边距，并给树分支加引导线覆盖层；角度框只收紧 padding，SpinBox 箭头由 SVG 按主题着色。见 [`patch_layer_editor()`](krita_dms_ui/hacks.py:891)、[`patch_angle_spinbox()`](krita_dms_ui/hacks.py:921)、[`styles.py`](krita_dms_ui/styles.py:272) 和 [`icons.py`](krita_dms_ui/icons.py:67)。 | 图层行内容、选择模型、角度值和编辑行为仍由 Krita 控制。 |
-| 左侧工具栏（DMS ToolKit / Toolbox docker） | 每个分组只显示一个默认工具图标，右下角小三角提示还有子工具；单击使用默认工具，双击在右侧打开 M3 工具选择窗口，选择后该工具成为分组新默认工具；拖动到其他分组时目标按钮显示主题色拖放高亮。设置页提供分组编辑器：新建 / 删除 / 排序分组、增删工具、指定默认工具，以及以工具为底子建组。见 [`toolkit_docker.py`](krita_dms_ui/toolkit_docker.py:1) 与 [`settings_dialog.py`](krita_dms_ui/settings_dialog.py:1)。 | 工具动作、图标和图层相关的动态可用性仍由 Krita 原生 `KoToolBox` 提供；插件只做分组、选择和展示，关闭开关可恢复原生 Toolbox。 |
+| 左侧工具栏（DMS ToolKit / Toolbox docker） | 每个分组只显示一个默认工具图标，右下角内缩小折角提示还有子工具；单击使用默认工具，双击在右侧打开 M3 工具选择窗口，选择后该工具成为分组新默认工具；拖动到其他分组时目标按钮显示主题色拖放高亮。设置页提供分组编辑器：新建 / 删除 / 排序分组、增删工具、指定默认工具，以及以工具为底子建组。见 [`toolkit_docker.py`](krita_dms_ui/toolkit_docker.py:1) 与 [`settings_dialog.py`](krita_dms_ui/settings_dialog.py:1)。 | 工具动作、图标和图层相关的动态可用性仍由 Krita 原生 `KoToolBox` 提供；插件只做分组、选择和展示，关闭开关可恢复原生 Toolbox。 |
 | 复选框、单选框 | `IndicatorStyle` 自绘 M3 指示器；文字与间距仍由全局 QSS 管理。见 [`IndicatorStyle`](krita_dms_ui/hacks.py:1763)。 | 勾选状态、信号和表单逻辑。 |
 | 滚动条与弹出动画 | 滚动条使用全局 QSS；菜单、ComboBox 弹窗和普通 `QLabel` tooltip 的淡入由 [`MenuAnimator`](krita_dms_ui/menu_animation.py:296) 管理。 | 滚动内容和弹窗交互；动画受 DMS 动效设置约束。`NodeToolTip` 是 Krita 自绘的 `QFrame`，不走这条 tooltip 动画规则。 |
 
