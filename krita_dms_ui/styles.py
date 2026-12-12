@@ -283,8 +283,9 @@ QToolButton#dmsToolkitToolTile {
     background: transparent;
     border: 1px solid transparent;
     border-radius: 10px;
-    padding: 6px;
+    padding: 5px 6px 6px;
     color: {{TEXT}};
+    font-size: 12px;
 }
 QToolButton#dmsToolkitToolTile:hover { background-color: {{SURFACE_CONTAINER_HIGHEST}}; }
 QToolButton#dmsToolkitToolTile:checked {

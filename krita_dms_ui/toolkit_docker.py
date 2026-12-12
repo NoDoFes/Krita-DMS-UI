@@ -10,7 +10,6 @@
 """
 
 import json
-import math
 
 from krita import Krita
 
@@ -39,6 +38,7 @@ from .qt_compat import (
     QPoint,
     QScrollArea,
     QSize,
+    QTimer,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -59,7 +59,7 @@ from .toolbox_tools import (
 )
 
 _MIME = "application/x-dms-tool"
-_ICON = 28
+_ICON = 22
 
 # (id, 名称, objectName 关键词, 工具短名关键词, 默认工具)
 # objectName 比 toolTip 稳定，优先按 id 分组；短名只作为翻译/兼容回退。
@@ -369,7 +369,8 @@ class PopupToolButton(QToolButton):
         self._press = None
         self.setObjectName("dmsToolkitToolTile")
         self.setIcon(native.icon())
-        self.setIconSize(QSize(_ICON + 2, _ICON + 2))
+        icon_size = max(12, int(getattr(popup.owner, "icon_size", _ICON)))
+        self.setIconSize(QSize(icon_size, icon_size))
         self.setText(tool_label(native))
         self.setToolButtonStyle(TEXT_UNDER_ICON)
         self.setToolTip(native.toolTip() or tool_label(native))
@@ -379,7 +380,9 @@ class PopupToolButton(QToolButton):
         self.setAutoRaise(True)
         self.setCursor(POINTING_HAND)
         self.setFocusPolicy(NO_FOCUS)
-        self.setFixedSize(84, 78)
+        # 磁贴比旧版更宽、图标与左侧栏一致，避免中文被省略号截断，
+        # 也避免组内工具图标看起来比默认工具更大。
+        self.setFixedSize(112, max(60, icon_size + 38))
         self.clicked.connect(self._clicked)
 
     def _clicked(self):
@@ -468,9 +471,14 @@ class ToolPopup(QWidget):
             if tool_id in buttons and not buttons[tool_id].isHidden()
         ]
         if tools:
-            columns = max(
-                1, min(4, int(math.ceil(math.sqrt(max(1, len(tools))))))
-            )
+            # 少于 6 个工具时不挤成三列，给中文名称留足宽度。
+            count = len(tools)
+            if count <= 2:
+                columns = count
+            elif count <= 6:
+                columns = 2
+            else:
+                columns = 3
             grid = QGridLayout()
             grid.setContentsMargins(0, 2, 0, 0)
             grid.setHorizontalSpacing(4)
@@ -523,16 +531,21 @@ class GroupButton(QToolButton):
         self.group = group
         self.owner = owner
         self._press = None
-        tile = max(38, min(46, owner.icon_size + 16))
         self.setObjectName("dmsToolkitGroupButton")
-        self.setFixedSize(tile, tile)
-        self.setIconSize(QSize(owner.icon_size, owner.icon_size))
         self.setCheckable(True)
         self.setAutoRaise(True)
         self.setCursor(POINTING_HAND)
         self.setFocusPolicy(NO_FOCUS)
         self.setAcceptDrops(True)
         self.clicked.connect(self._activate)
+        self.apply_icon_size()
+
+    def apply_icon_size(self):
+        """跟随 Krita 工具栏右键菜单里的图标尺寸。"""
+        size = max(12, int(self.owner.icon_size))
+        self.setIconSize(QSize(size, size))
+        tile = max(38, size + 16)
+        self.setFixedSize(tile, tile)
         self.refresh()
 
     def native(self, tool_id):
@@ -658,7 +671,8 @@ class DMSToolKitWidget(QWidget):
             (b.iconSize().width() for b in self.native if b.iconSize().width() > 0),
             _ICON,
         )
-        self.icon_size = max(20, min(30, self.icon_size))
+        self.icon_size = max(12, min(64, self.icon_size))
+        self.setMinimumWidth(self.icon_size + 24)
 
         self.setObjectName("dmsToolkit")
         outer = QVBoxLayout(self)
@@ -682,6 +696,13 @@ class DMSToolKitWidget(QWidget):
         self.group_layout = layout
         self._connect()
         self._rebuild()
+        # Krita 的工具栏右键菜单只更新原生按钮的 iconSize，没有可连接的
+        # 信号；原生工具箱此时又是隐藏的，收不到 LayoutRequest。这里轻量
+        # 轮询一次，保证右键菜单改尺寸后左侧栏能立即跟上。
+        self._icon_timer = QTimer(self)
+        self._icon_timer.setInterval(250)
+        self._icon_timer.timeout.connect(self._sync_icon_size)
+        self._icon_timer.start()
 
     def _rebuild(self):
         for button in self.group_buttons.values():
@@ -734,6 +755,10 @@ class DMSToolKitWidget(QWidget):
         self.activate_tool(native)
         # The group icon must immediately show the newly chosen default tool.
         self._rebuild()
+        button = self.group_buttons.get(group.get("id"))
+        if button is not None:
+            button.setIcon(native.icon())
+            button.update()
 
     def move_tool(self, tool_id, target_group):
         if tool_id not in self.buttons:
@@ -765,6 +790,27 @@ class DMSToolKitWidget(QWidget):
                 button.refresh()
         finally:
             self._syncing = False
+
+    def _sync_icon_size(self):
+        width = next(
+            (b.iconSize().width() for b in self.native if b.iconSize().width() > 0),
+            0,
+        )
+        if width > 0:
+            self._set_icon_size(width)
+
+    def _set_icon_size(self, width):
+        width = max(12, min(64, int(width)))
+        if width == self.icon_size:
+            return
+        self.icon_size = width
+        self.setMinimumWidth(width + 24)
+        if self.docker is not None:
+            # 图标变大时给左侧栏留出足够的宽度；变小时保留当前宽度。
+            self.docker.setMinimumWidth(width + 24)
+        for button in self.group_buttons.values():
+            button.apply_icon_size()
+        self._close_popup()
 
     def _connect(self):
         self.toolbox.installEventFilter(self)
