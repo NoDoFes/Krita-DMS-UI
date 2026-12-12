@@ -8,6 +8,7 @@ Krita 的 ``KisCategorizedItemDelegate`` 会把锁图标画在行右侧，但只
 右侧传感器列表不经过这里。
 """
 
+from .delegate_chain import CHAIN_LIMIT, alive as _alive, chain_has as _chain_has
 from .qt_compat import (
     ANTIALIASING,
     ITEM_USER_ROLE,
@@ -29,6 +30,13 @@ _LOCKABLE_ROLE = ITEM_USER_ROLE + 4
 _SELECTED = STATE_FLAG.State_Selected
 _HOVER = STATE_FLAG.State_MouseOver
 
+# 混合模式弹窗同样复用 KisCategorizedListView，但那里的 delegate 由
+# hacks.py 的 _CompositeCategoryDelegate 负责。两个补丁不能同时包同一个
+# view 的 delegate：每次 POLISH/SHOW 都会互相再包一层，并 deleteLater
+# 掉对方的底层 delegate，绘制时就会访问已删除的 C++ 对象。
+_COMPOSITE_HOST = "KisCompositeOpComboBox"
+_COMPOSITE_POPUP = "QComboBoxPrivateContainer"
+
 
 def _class_name(widget):
     try:
@@ -37,10 +45,26 @@ def _class_name(widget):
         return ""
 
 
+def _inside_composite_popup(widget):
+    """view 是否挂在混合模式下拉弹窗里（那条链路归 hacks.py 管）。"""
+    current = widget
+    depth = 0
+    while _alive(current) and depth < CHAIN_LIMIT * 4:
+        name = _class_name(current)
+        if _COMPOSITE_HOST in name or _COMPOSITE_POPUP in name:
+            return True
+        current = current.parentWidget()
+        depth += 1
+    return False
+
+
 def _is_brush_view(widget):
-    # 这个类目前只用于笔刷编辑器的选项列表；不再依赖父控件 objectName，
-    # 避免 Krita 版本/布局变化后漏掉圆角外框和锁图标修补。
-    return "KisCategorizedListView" in _class_name(widget)
+    # 这个类目前用于笔刷编辑器的选项列表；不再依赖父控件 objectName，
+    # 避免 Krita 版本/布局变化后漏掉圆角外框和锁图标修补。但混合模式弹窗
+    # 也复用同一个类，必须排除，否则会和 composite delegate 抢同一个 view。
+    if "KisCategorizedListView" not in _class_name(widget):
+        return False
+    return not _inside_composite_popup(widget)
 
 
 class LockAlignDelegate(QStyledItemDelegate):
@@ -54,7 +78,13 @@ class LockAlignDelegate(QStyledItemDelegate):
         self._colors_provider = colors_provider
 
     def paint(self, painter, option, index):
-        self._base.paint(painter, option, index)
+        base = self._base
+        if _alive(base):
+            base.paint(painter, option, index)
+        else:
+            # 底层 delegate 已被 Qt 销毁（view 换过 delegate）。退回原生绘制，
+            # 避免在 paint 里抛 RuntimeError 把整个视图刷崩。
+            super().paint(painter, option, index)
         if not index.data(_LOCKABLE_ROLE):
             return
         try:
@@ -114,12 +144,17 @@ class LockAlignDelegate(QStyledItemDelegate):
         painter.drawArc(shackle, 0, 180 * 16)
 
     def sizeHint(self, option, index):
-        return self._base.sizeHint(option, index)
+        base = self._base
+        if _alive(base):
+            return base.sizeHint(option, index)
+        return super().sizeHint(option, index)
 
     # 不要转发 editorEvent：它是 QAbstractItemDelegate 的 protected 方法，
     # PyQt/SIP 不允许在 C++ 创建的 delegate 上调用。Krita 的
     # KisCategorizedItemDelegate 本身没有重写它，继承 QStyledItemDelegate
     # 的默认实现即可保留复选框点击。
+    # 其余方法（helpEvent / updateEditorGeometry / eventFilter）同样走默认实现：
+    # 包装层只负责重画锁图标，不接管交互。
 
 
 class BrushEditorUiFilter(QObject):
@@ -129,7 +164,6 @@ class BrushEditorUiFilter(QObject):
         super().__init__(app)
         self.app = app
         self._colors_provider = colors_provider
-        self._delegates = {}
 
     def install(self):
         self.app.installEventFilter(self)
@@ -164,14 +198,15 @@ class BrushEditorUiFilter(QObject):
             if viewport is not None:
                 viewport.setMouseTracking(True)
 
-            if not isinstance(widget.itemDelegate(), LockAlignDelegate):
-                base = widget.itemDelegate()
-                if base is not None:
-                    delegate = LockAlignDelegate(
-                        widget, base, self._colors_provider
-                    )
-                    widget.setItemDelegate(delegate)
-                    self._delegates[id(widget)] = delegate
+            # 包装链里已经有 LockAlignDelegate 就不要再包一层：POLISH/SHOW
+            # 每次都会进来，无条件包裹会让链条无限增长，并且和别的补丁互相
+            # 套娃。delegate 本身挂在 view 上（super().__init__(view)），
+            # view 销毁时一起回收，不需要额外持有引用。
+            current = widget.itemDelegate()
+            if _alive(current) and not _chain_has(current, LockAlignDelegate):
+                widget.setItemDelegate(
+                    LockAlignDelegate(widget, current, self._colors_provider)
+                )
             if viewport is not None:
                 viewport.update()
         except RuntimeError:

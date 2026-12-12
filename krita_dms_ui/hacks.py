@@ -102,6 +102,7 @@ from .qt_compat import (
     QWidget,
     sip,
 )
+from .delegate_chain import alive as _alive, delegate_chain as _delegate_chain
 from .styles import get_indicator_colors
 
 
@@ -907,8 +908,10 @@ def _layer_editor_padding():
     """图层名编辑器左侧要空出的宽度（缩略图 + 装饰区 + 文字边距）。"""
     try:
         size = int(Krita.instance().readSetting("", "layerThumbnailSize", "20"))
-    except (TypeError, ValueError):
-        size = 30
+    except (TypeError, ValueError, AttributeError):
+        # 读不到设置时用和默认值一致的 20；原来这里退回 30，
+        # 会让编辑器比实际缩略图多缩进一截，文字对不齐。
+        size = 20
     return max(20, size + 25)
 
 
@@ -1129,26 +1132,33 @@ class _CompositeCategoryDelegate(QStyledItemDelegate):
 
 
 def _ensure_composite_delegate(view, colors_provider):
+    """给混合模式弹窗的 view 装分类标题绘制层（幂等、链感知）。
+
+    包装层之间没有统一所有权协议：笔刷编辑器的 ``LockAlignDelegate`` 也会包
+    同一个 view。早期实现在每次 POLISH/SHOW 时无条件再包一层，并把旧包装层
+    ``deleteLater()``——而它可能仍是别人包装层的底层 delegate，绘制时就会
+    访问已删除的 C++ 对象。现在：
+
+    - 链上已经有 ``_CompositeCategoryDelegate`` 就只更新缓存，直接返回；
+    - 从不主动删除任何包装层，全部交给 view 的父子关系回收。
+    """
     key = _object_key(view)
     current = view.itemDelegate()
-    existing = _composite_delegates.get(key)
-    if (
-        existing is not None
-        and not sip.isdeleted(existing)
-        and current is not None
-        and not sip.isdeleted(current)
-        and _object_key(current) == _object_key(existing)
-    ):
+    if not _alive(current):
         return
 
-    if existing is not None and not sip.isdeleted(existing):
-        existing.deleteLater()
+    for item in _delegate_chain(current):
+        if isinstance(item, _CompositeCategoryDelegate):
+            _composite_delegates[key] = item
+            return
 
     delegate = _CompositeCategoryDelegate(view, current, colors_provider)
     _composite_delegates[key] = delegate
     view.setItemDelegate(delegate)
     view.setMouseTracking(True)
-    view.viewport().setMouseTracking(True)
+    viewport = view.viewport()
+    if viewport is not None:
+        viewport.setMouseTracking(True)
     if not view.property("dms_composite_delegate_cleanup"):
         view.setProperty("dms_composite_delegate_cleanup", True)
         view.destroyed.connect(
@@ -1168,6 +1178,7 @@ def _set_regular_font(widget):
 _NODE_TOOLTIP_CLASS = "NodeToolTip"
 _NODE_TOOLTIP_STYLE_KEY = "dms_node_tooltip_style_key"
 _NODE_TOOLTIP_PAINTING = "dms_node_tooltip_painting"
+_NODE_TOOLTIP_CONTENT = "dms_node_tooltip_content"
 _NODE_TOOLTIP_RADIUS = 12
 _NODE_TOOLTIP_ROW_PADDING = 3.0
 _NODE_TOOLTIP_LABEL_GAP = 10.0
@@ -1516,12 +1527,28 @@ def toggle_dock_from_tab(tabbar, event):
             return False
         title = tabbar.tabText(index).replace("&", "").strip()
         qwin = tabbar.window()
-        for dock in qwin.findChildren(QDockWidget):
-            name = dock.windowTitle().replace("&", "").strip()
-            if name == title or name.startswith(title.rstrip("…")):
-                dock.setFloating(not dock.isFloating())
-                patch_dock_titles(qwin)
-                return True
+        docks = [
+            (dock.windowTitle().replace("&", "").strip(), dock)
+            for dock in qwin.findChildren(QDockWidget)
+        ]
+        # 先精确匹配：标签文字被截断成「图层…」时，前缀匹配会误伤
+        # 「图层属性」之类的 docker，把别的面板切成浮动。
+        target = None
+        for name, dock in docks:
+            if name and name == title:
+                target = dock
+                break
+        if target is None:
+            prefix = title.rstrip("…")
+            matches = [dock for name, dock in docks if name.startswith(prefix)]
+            # 前缀有歧义时宁可不动，误切换比不切换更糟。
+            if len(matches) == 1:
+                target = matches[0]
+        if target is None:
+            return False
+        target.setFloating(not target.isFloating())
+        patch_dock_titles(qwin)
+        return True
     except RuntimeError:
         pass
     return False
@@ -1695,6 +1722,12 @@ class MenuFilter(QObject):
 
         tooltip.setProperty(_NODE_TOOLTIP_PAINTING, True)
         try:
+            # 样式键只看颜色；Krita 复用同一个 QTextDocument 换内容时，
+            # 键没变会跳过重排，新节点的信息就沿用上一个节点的列宽。
+            fingerprint = f"{document.characterCount()}:{document.blockCount()}"
+            if tooltip.property(_NODE_TOOLTIP_CONTENT) != fingerprint:
+                tooltip.setProperty(_NODE_TOOLTIP_CONTENT, fingerprint)
+                document.setProperty(_NODE_TOOLTIP_STYLE_KEY, None)
             _style_node_tooltip_document(document, colors)
 
             painter = QPainter(tooltip)

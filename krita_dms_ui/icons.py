@@ -8,6 +8,8 @@ token 渲染成真实文件，再由 QSS 用 ``image: url(...)`` 引用。
 用户缓存目录，颜色没变时不会重复写盘。
 """
 
+import os
+import time
 from pathlib import Path
 
 from .qt_compat import STANDARD_PATH, QStandardPaths
@@ -17,6 +19,10 @@ _cache_root = QStandardPaths.writableLocation(STANDARD_PATH.CacheLocation)
 _CACHE_DIR = (
     Path(_cache_root) if _cache_root else Path.home() / ".cache"
 ) / "dms_ui_icons"
+
+# 缓存目录按用户共享，多个 Krita 实例可能各用一套配色；
+# 只清理超过一天的文件，避免删掉另一个实例正在引用的图标。
+_STALE_AGE_SECONDS = 24 * 60 * 60
 
 # QSS token → (模板文件名, 颜色 token)
 _SPECS = {
@@ -45,21 +51,40 @@ def _write_icon(template_name, color):
     if path.exists():
         return path
 
+    # 先写临时文件再原子替换：另一个 Krita 实例可能正在读同名文件，
+    # 直接 write_text 会让对方读到写了一半的 SVG。
+    temp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
         template = (_TEMPLATE_DIR / f"{template_name}.svg").read_text(encoding="utf-8")
         _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        path.write_text(template.replace("{{COLOR}}", color), encoding="utf-8")
+        temp.write_text(template.replace("{{COLOR}}", color), encoding="utf-8")
+        os.replace(temp, path)
     except OSError:
+        try:
+            temp.unlink()
+        except OSError:
+            pass
         return None
     return path
 
 
 def _drop_stale(keep):
-    """清掉其它主题留下的文件，缓存目录只保留当前这套图标。"""
+    """清掉其它主题留下的旧文件。
+
+    只删超过一天的：另一个 Krita 实例可能正用另一套配色渲染同一批图标，
+    立刻删会让对方的 QSS 指向不存在的文件（图标直接消失）。
+    """
     try:
+        now = time.time()
         for item in _CACHE_DIR.iterdir():
-            if item.name not in keep and item.suffix == ".svg":
-                item.unlink()
+            if item.name in keep or item.suffix != ".svg":
+                continue
+            try:
+                if now - item.stat().st_mtime < _STALE_AGE_SECONDS:
+                    continue
+            except OSError:
+                continue
+            item.unlink()
     except OSError:
         pass
 

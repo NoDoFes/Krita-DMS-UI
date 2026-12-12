@@ -801,26 +801,44 @@ class DMSSettingsDialog(QDialog):
         write_bool_setting(SETTING_TOOLKIT_ENABLED, self._toolkit_box.isChecked())
 
         if self._tool_buttons and self._groups:
-            groups = normalize_groups(self._groups, self._tool_buttons)
-            save_groups(groups)
+            try:
+                groups = normalize_groups(self._groups, self._tool_buttons)
+                save_groups(groups)
+            except Exception as error:  # noqa: BLE001 - 设置必须能写完
+                print(f"[DMS UI] 保存分组失败：{error}")
 
         for menu_name, box in self._menu_boxes.items():
             write_bool_setting(f"show_{menu_name}", box.isChecked())
         write_bool_setting(SETTING_HIDE_SHORTCUTS, self._shortcut_box.isChecked())
         write_bool_setting(SETTING_MENU_ANIMATION, self._animation_box.isChecked())
 
+        # 到这里设置已经落盘。后面每一步「应用」都可能因为窗口正在销毁、
+        # docker 被重建或按钮已删除而抛错；不能让对话框卡在「已保存但没关闭」
+        # 的半状态，所以逐个窗口 / 逐个步骤兜底。
         for window in Krita.instance().windows():
-            qwin = window.qwindow()
-            apply_menu_visibility_settings(qwin)
-            apply_menu_text_settings(qwin)
+            try:
+                qwin = window.qwindow()
+                apply_menu_visibility_settings(qwin)
+                apply_menu_text_settings(qwin)
+            except Exception as error:  # noqa: BLE001
+                print(f"[DMS UI] 应用菜单设置失败：{error}")
 
-        self.extension.apply_toolbox_settings()
-        reload_toolkit = getattr(self.extension, "reload_toolkit", None)
-        if reload_toolkit is not None:
-            reload_toolkit()
+        for step in (
+            self.extension.apply_toolbox_settings,
+            getattr(self.extension, "reload_toolkit", None),
+        ):
+            if step is None:
+                continue
+            try:
+                step()
+            except Exception as error:  # noqa: BLE001
+                print(f"[DMS UI] 应用工具栏设置失败：{error}")
 
         animator = getattr(self.extension, "menu_animator", None)
         if animator is not None:
-            animator.set_enabled(self._animation_box.isChecked())
+            try:
+                animator.set_enabled(self._animation_box.isChecked())
+            except Exception as error:  # noqa: BLE001
+                print(f"[DMS UI] 应用动画设置失败：{error}")
 
         super().accept()

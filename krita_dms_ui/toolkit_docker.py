@@ -21,6 +21,7 @@ from .qt_compat import (
     ALIGN_VCENTER,
     ANTIALIASING,
     COLOR_ROLE,
+    DOCK_FLOATABLE,
     HIDE_EVENT,
     MOUSE_BUTTON_DBLCLICK_EVENT,
     NO_FRAME,
@@ -44,6 +45,7 @@ from .qt_compat import (
     QWidget,
     Qt,
     WA_TRANSLUCENT_BACKGROUND,
+    sip,
 )
 from .settings_ui import (
     SETTINGS_GROUP,
@@ -186,7 +188,12 @@ def activate_native(native):
     the active tool. Keep the button click as a fallback for tests or older
     Krita builds.
     """
-    tool_id = native.objectName()
+    try:
+        if native is None or sip.isdeleted(native):
+            return
+        tool_id = native.objectName()
+    except RuntimeError:
+        return
     try:
         action = Krita.instance().action(tool_id)
         if action is not None and action.isEnabled():
@@ -194,7 +201,13 @@ def activate_native(native):
             return
     except Exception:
         pass
-    native.click()
+    # 兜底点击也要防 deleted：按钮快照可能来自重建前的工具箱。
+    try:
+        if sip.isdeleted(native):
+            return
+        native.click()
+    except RuntimeError:
+        pass
 
 
 def _matches(button, id_keywords, label_keywords):
@@ -266,16 +279,40 @@ def default_groups(buttons):
     return groups
 
 
+def _alive(obj):
+    """对象存在且 C++ 侧未被销毁。"""
+    try:
+        return obj is not None and not sip.isdeleted(obj)
+    except (TypeError, RuntimeError):
+        return False
+
+
+def _button_id(button):
+    """工具按钮的 objectName；按钮已销毁时返回空串而不是抛异常。"""
+    try:
+        if button is None or sip.isdeleted(button):
+            return ""
+        return str(button.objectName())
+    except RuntimeError:
+        return ""
+
+
 def normalize_groups(data, buttons):
     """整理分组数据：过滤无效工具、去重、补齐默认工具和「其他」。"""
-    valid = {button.objectName() for button in buttons}
+    valid = {_button_id(button) for button in buttons}
+    valid.discard("")
     groups = []
     used = set()
     for item in data:
         if not isinstance(item, dict):
             continue
+        raw_tools = item.get("tools", [])
+        # kritarc 被手改或旧版本写入脏数据时，tools 可能是 null / 数字 / 字符串，
+        # 直接迭代会抛 TypeError 让整个工具栏加载失败，这里只接受列表。
+        if not isinstance(raw_tools, (list, tuple)):
+            raw_tools = []
         tools = []
-        for tool_id in item.get("tools", []):
+        for tool_id in raw_tools:
             tool_id = str(tool_id)
             if tool_id in valid and tool_id not in used:
                 tools.append(tool_id)
@@ -298,7 +335,11 @@ def normalize_groups(data, buttons):
         )
 
     # 未归类的工具放进「其他」，避免升级或旧配置丢工具。
-    rest = [button.objectName() for button in buttons if button.objectName() not in used]
+    rest = [
+        tool_id
+        for tool_id in (_button_id(button) for button in buttons)
+        if tool_id and tool_id not in used
+    ]
     if rest:
         other = next((group for group in groups if group["id"] == "other"), None)
         if other is None:
@@ -332,7 +373,11 @@ def load_groups(buttons):
         except (TypeError, ValueError):
             data = None
         if isinstance(data, list):
-            groups = normalize_groups(data, buttons)
+            try:
+                groups = normalize_groups(data, buttons)
+            except (TypeError, ValueError, AttributeError):
+                # 脏数据不应该让工具栏整个起不来：退回默认分类。
+                groups = []
             if groups:
                 return groups
     return default_groups(buttons)
@@ -340,15 +385,17 @@ def load_groups(buttons):
 
 def save_groups(groups):
     instance = Krita.instance()
-    instance.writeSetting(
-        SETTINGS_GROUP,
-        SETTING_TOOLKIT_LAYOUT_VERSION,
-        str(TOOLKIT_LAYOUT_VERSION),
-    )
+    # 先写布局再写版本号：布局写失败时版本不能提前抬高，
+    # 否则下次启动会把旧的默认分类当成「已升级」而不再回退。
     instance.writeSetting(
         SETTINGS_GROUP,
         SETTING_TOOLKIT_LAYOUT,
         json.dumps(groups, ensure_ascii=False, separators=(",", ":")),
+    )
+    instance.writeSetting(
+        SETTINGS_GROUP,
+        SETTING_TOOLKIT_LAYOUT_VERSION,
+        str(TOOLKIT_LAYOUT_VERSION),
     )
 
 
@@ -376,7 +423,8 @@ class PopupToolButton(QToolButton):
         self.clicked.connect(self._clicked)
 
     def _clicked(self):
-        if not self.native.isEnabled():
+        # 弹窗打开期间原生按钮可能被销毁（切换工作区 / 重建工具箱）。
+        if not _alive(self.native) or not self.native.isEnabled():
             return
         self.popup.owner.choose_tool(
             self.popup.group, self.native.objectName()
@@ -405,11 +453,12 @@ class ToolPopup(QWidget):
         # hidden state. Unavailable tools stay visible but disabled.
         tools = [
             buttons[tool_id]
-            for tool_id in group["tools"]
-            if tool_id in buttons
+            for tool_id in group.get("tools", [])
+            if tool_id in buttons and _alive(buttons[tool_id])
         ]
+        self.tools = tools
         if not tools:
-            self.setFixedSize(56, 56)
+            # 分组里的工具全部失效：不要弹一个空窗口出来，交给 open_popup 决定。
             return
 
         # 纯图标网格：1 个一行，2-4 个两列，5-9 个三列，更多用四列。
@@ -447,6 +496,9 @@ class ToolPopup(QWidget):
 
     def popup_at(self, anchor):
         screen = QApplication.screenAt(anchor) or QApplication.primaryScreen()
+        if screen is None:
+            # 屏幕被拔掉 / 无头环境：拿不到可用区域就不弹，交给调用方回收。
+            return False
         area = screen.availableGeometry()
         pos = QPoint(anchor.x() + 8, anchor.y())
         if pos.x() + self.width() > area.right():
@@ -455,6 +507,7 @@ class ToolPopup(QWidget):
         self.move(pos)
         self.show()
         self.raise_()
+        return True
 
 
 class GroupButton(QToolButton):
@@ -482,7 +535,10 @@ class GroupButton(QToolButton):
         self.refresh()
 
     def native(self, tool_id):
-        return self.owner.buttons.get(tool_id)
+        # 快照里的按钮可能已被 Krita 销毁（重建工具箱 / 切换工作区），
+        # 这里统一当作「没有这个工具」，避免在绘制路径上访问已删除对象。
+        button = self.owner.buttons.get(tool_id)
+        return button if _alive(button) else None
 
     def configured_native(self):
         """Return the icon source for this group.
@@ -588,14 +644,22 @@ class DMSToolKitWidget(QWidget):
         self.toolbox = toolbox
         self.docker = docker
         self.native = list(iter_tool_buttons(toolbox))
-        self.buttons = {button.objectName(): button for button in self.native}
+        self.buttons = {}
+        for button in self.native:
+            tool_id = _button_id(button)
+            if tool_id:
+                self.buttons[tool_id] = button
         self.groups = load_groups(self.native)
         self.group_buttons = {}
         self.display_defaults = {}
         self.popup = None
         self._syncing = False
         self.icon_size = next(
-            (b.iconSize().width() for b in self.native if b.iconSize().width() > 0),
+            (
+                b.iconSize().width()
+                for b in self.native
+                if _alive(b) and b.iconSize().width() > 0
+            ),
             _ICON,
         )
         self.icon_size = max(12, min(64, self.icon_size))
@@ -626,6 +690,7 @@ class DMSToolKitWidget(QWidget):
         content.installEventFilter(self)
         self.scroll.viewport().installEventFilter(self)
         self.group_layout = layout
+        self._connected = set()
         self._connect()
         self._rebuild()
         # Krita 的工具栏右键菜单只更新原生按钮的 iconSize，没有可连接的
@@ -681,13 +746,20 @@ class DMSToolKitWidget(QWidget):
         )
         fit_columns = max(1, (width + spacing) // (tile + spacing))
         fit_rows = max(1, (height + spacing) // (tile + spacing))
-        # Prefer a balanced grid (roughly square) instead of one long strip,
-        # but never exceed the rows that actually fit in the dock.
+        # Prefer a balanced grid (roughly square) instead of one long strip.
         target_rows = max(
             1,
             min(count, fit_rows, int(math.ceil(math.sqrt(count)))),
         )
         columns = max(1, min(fit_columns, int(math.ceil(count / target_rows))))
+        # 列数被宽度卡住时仍可能排超过可视高度的行（例如 9 个分组、
+        # 300×50 的横栏：7 列 2 行）。宽度够就继续加列把行数压回 fit_rows；
+        # 宽度也不够时只能保留滚动条——两个约束无法同时满足。
+        if math.ceil(count / columns) > fit_rows:
+            columns = max(
+                columns,
+                min(fit_columns, int(math.ceil(count / fit_rows))),
+            )
         # A top/bottom dock reads like a native toolbar: start at the left.
         # A vertical side rail stays centered in its narrow column.
         horizontal = viewport.width() > viewport.height()
@@ -704,7 +776,13 @@ class DMSToolKitWidget(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._layout_groups()
+        # 拖动分隔条 / 浮动窗口边缘会连续触发 resize；合并到下一轮事件循环
+        # 再重排，避免每次都 takeAt + addWidget 整个网格造成抖动。
+        timer = getattr(self, "_reflow_timer", None)
+        if timer is not None:
+            timer.start()
+        else:
+            self._layout_groups()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -714,19 +792,34 @@ class DMSToolKitWidget(QWidget):
 
     def toggle_floating(self):
         """Double-clicking empty toolkit space floats or docks the docker."""
-        if self.docker is None:
+        docker = self.docker
+        if not _alive(docker):
             return
-        self.docker.setFloating(not self.docker.isFloating())
+        try:
+            # 不可浮动的 docker 上 setFloating 是静默空操作；这里直接不响应，
+            # 避免双击看起来「什么都没发生」。
+            if not docker.features() & DOCK_FLOATABLE:
+                return
+            docker.setFloating(not docker.isFloating())
+        except RuntimeError:
+            pass
 
     def open_popup(self, group_button):
         self._close_popup()
-        self.popup = ToolPopup(group_button.group, self.buttons, self)
+        popup = ToolPopup(group_button.group, self.buttons, self)
+        # 分组里的工具全部失效，或者拿不到屏幕：不要留一个空窗口在屏幕上。
+        if not popup.tools:
+            popup.deleteLater()
+            return
         anchor = group_button.mapToGlobal(
             QPoint(group_button.width(), 0)
         )
-        self.popup.popup_at(anchor)
-        self.popup.destroyed.connect(
-            lambda _obj=None, popup=self.popup: self._popup_closed(popup)
+        if not popup.popup_at(anchor):
+            popup.deleteLater()
+            return
+        self.popup = popup
+        popup.destroyed.connect(
+            lambda _obj=None, popup=popup: self._popup_closed(popup)
         )
 
     def _close_popup(self):
@@ -753,7 +846,7 @@ class DMSToolKitWidget(QWidget):
         """
         native = self.buttons.get(tool_id)
         if (
-            native is None
+            not _alive(native)
             or not native.isEnabled()
             or tool_id not in group.get("tools", [])
         ):
@@ -772,11 +865,45 @@ class DMSToolKitWidget(QWidget):
         finally:
             self._syncing = False
 
+    def _refresh_native(self):
+        """Krita 重建工具箱后重新取一次按钮快照。
+
+        快照里的按钮可能已经被销毁；250ms 的图标轮询和分组按钮都会访问它们，
+        所以发现任何失效按钮就重新收集一次，工具箱本身没了就清空。
+        """
+        if not _alive(self.toolbox):
+            self.native = []
+            self.buttons = {}
+            return
+        if all(_alive(button) for button in self.native):
+            return
+        try:
+            self.native = list(iter_tool_buttons(self.toolbox))
+        except RuntimeError:
+            self.native = []
+        self.buttons = {}
+        for button in self.native:
+            tool_id = _button_id(button)
+            if tool_id:
+                self.buttons[tool_id] = button
+        self.groups = load_groups(self.native)
+        self._connected = set()
+        self._connect()
+        self._rebuild()
+
     def _sync_icon_size(self):
-        width = next(
-            (b.iconSize().width() for b in self.native if b.iconSize().width() > 0),
-            0,
-        )
+        self._refresh_native()
+        width = 0
+        for button in self.native:
+            if not _alive(button):
+                continue
+            try:
+                size = button.iconSize().width()
+            except RuntimeError:
+                continue
+            if size > 0:
+                width = size
+                break
         if width > 0:
             self._set_icon_size(width)
 
@@ -787,18 +914,31 @@ class DMSToolKitWidget(QWidget):
         self.icon_size = width
         self.setMinimumWidth(width + 24)
         self.setMinimumHeight(width + 20)
-        if self.docker is not None:
-            # 图标变大时给左侧栏留出足够的宽度；变小时保留当前宽度。
-            self.docker.setMinimumWidth(width + 24)
-            self.docker.setMinimumHeight(width + 20)
+        if _alive(self.docker):
+            try:
+                # 图标变大时给左侧栏留出足够的宽度；变小时保留当前宽度。
+                self.docker.setMinimumWidth(width + 24)
+                self.docker.setMinimumHeight(width + 20)
+            except RuntimeError:
+                pass
         for button in self.group_buttons.values():
             button.apply_icon_size()
         self._layout_groups()
         self._close_popup()
 
     def _connect(self):
-        self.toolbox.installEventFilter(self)
+        if not _alive(self.toolbox):
+            return
+        try:
+            # 刷新快照时会再次走到这里：先摘掉旧过滤器，避免同一事件被处理两次。
+            self.toolbox.removeEventFilter(self)
+            self.toolbox.installEventFilter(self)
+        except RuntimeError:
+            return
         for native in self.native:
+            if not _alive(native) or native in self._connected:
+                continue
+            self._connected.add(native)
             native.toggled.connect(self.sync_states)
             native.installEventFilter(self)
 
@@ -823,11 +963,33 @@ class ToolKitController(QObject):
         self.docker = None
         self.original = None
         self.custom = None
+        # 记录 custom 实际装进了哪个 docker：切换工作区 / 重建 docker 后
+        # self.docker 会指向新对象，而 custom 仍挂在旧的（可能已销毁的）docker 上。
+        self._installed_docker = None
+
+    def _forget(self):
+        """只清 Python 引用，不触碰任何可能已被销毁的 C++ 对象。"""
+        self.toolbox = None
+        self.docker = None
+        self.original = None
+        self.custom = None
+        self._installed_docker = None
+
+    def _rebind(self):
+        """重新查找当前窗口的 toolbox / docker；找不到就只清引用。"""
+        try:
+            self.toolbox = find_toolbox(self.qwin)
+            self.docker = find_toolbox_docker(self.toolbox)
+        except RuntimeError:
+            self._forget()
+            return False
+        if not _alive(self.docker):
+            self._forget()
+            return False
+        return True
 
     def apply(self, enabled):
-        self.toolbox = find_toolbox(self.qwin)
-        self.docker = find_toolbox_docker(self.toolbox)
-        if self.docker is None:
+        if not self._rebind():
             return
         if enabled:
             self._install()
@@ -835,31 +997,76 @@ class ToolKitController(QObject):
             self._uninstall()
 
     def reload(self):
-        if self.custom is not None:
-            self._uninstall()
-            self._install()
+        if not self._rebind():
+            return
+        self._uninstall()
+        self._install()
 
     def _install(self):
-        if self.custom is not None:
+        docker = self.docker
+        if not _alive(docker) or not _alive(self.toolbox):
             return
-        current = self.docker.widget()
-        if current is None:
+        if self._installed_docker is docker and _alive(self.custom):
             return
-        self.docker.setWidget(None)
+        # docker 换了，或者旧 custom 已随旧 docker 一起销毁：先把旧状态清干净。
+        # 这一步只动旧 host 上的对象，目标 docker 上的原生工具箱保持原样。
+        if self.custom is not None or self._installed_docker is not None:
+            self._uninstall()
+        try:
+            current = docker.widget()
+        except RuntimeError:
+            return
+        if not _alive(current):
+            return
+        # 先把新控件造好再拆原生工具箱：构造失败（脏配置、按钮已销毁）时原生
+        # 工具箱仍然完好，不会出现「左栏空白且 reload 也救不回来」。
+        try:
+            custom = DMSToolKitWidget(self.toolbox, docker)
+        except (RuntimeError, TypeError, ValueError):
+            return
+        try:
+            docker.setWidget(None)
+            current.hide()
+            docker.setWidget(custom)
+            docker.setWindowTitle("DMS ToolKit")
+        except RuntimeError:
+            try:
+                custom.setParent(None)
+                custom.deleteLater()
+            except RuntimeError:
+                pass
+            return
         self.original = current
-        self.original.hide()
-        self.custom = DMSToolKitWidget(self.toolbox, self.docker)
-        self.docker.setWidget(self.custom)
-        self.docker.setWindowTitle("DMS ToolKit")
+        self.custom = custom
+        self._installed_docker = docker
 
     def _uninstall(self):
-        if self.custom is None:
-            return
-        self.docker.setWidget(None)
-        self.custom.setParent(None)
-        self.custom.deleteLater()
+        custom = self.custom
+        original = self.original
+        host = self._installed_docker
+        # 先清引用：后面任何一步抛错都不会留下指向已删除对象的属性。
         self.custom = None
-        if self.original is not None:
-            self.docker.setWidget(self.original)
-            self.original.show()
-        self.docker.setWindowTitle("Toolbox")
+        self.original = None
+        self._installed_docker = None
+        if custom is None and host is None:
+            return
+        if _alive(host):
+            try:
+                if host.widget() is custom:
+                    host.setWidget(None)
+            except RuntimeError:
+                pass
+        if _alive(custom):
+            try:
+                custom.setParent(None)
+                custom.deleteLater()
+            except RuntimeError:
+                pass
+        if _alive(host):
+            try:
+                if _alive(original):
+                    host.setWidget(original)
+                    original.show()
+                host.setWindowTitle("Toolbox")
+            except RuntimeError:
+                pass

@@ -162,6 +162,25 @@ def _kde_duration_factor(path=None):
     return None
 
 
+def _boolean(value, default=False):
+    """把设置里的布尔值解析成真正的 bool。
+
+    DMS 的 settings.json 里既可能是 ``true`` / ``false``，也可能是字符串
+    ``"false"`` / ``"0"``；``bool("false")`` 会得到 True，把动画整个关掉。
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("true", "1", "yes", "on"):
+            return True
+        if text in ("false", "0", "no", "off", ""):
+            return False
+    return default
+
+
 def read_motion(dms_path=None, kde_path=None):
     """读取当前应使用的动效参数。
 
@@ -171,7 +190,9 @@ def read_motion(dms_path=None, kde_path=None):
     data = _load_json(path) if path else None
 
     if data is not None:
-        reduce_motion = bool(data.get("reduceMotion", _DMS_DEFAULTS["reduceMotion"]))
+        reduce_motion = _boolean(
+            data.get("reduceMotion"), _DMS_DEFAULTS["reduceMotion"]
+        )
         base = max(0.0, _number(data.get("animationDuration"), _DMS_DEFAULTS["animationDuration"]))
         popup = max(0.0, _number(data.get("popoutAnimationDuration"), _DMS_DEFAULTS["popoutAnimationDuration"]))
         classic = str(data.get("interfaceStyle", _DMS_DEFAULTS["interfaceStyle"])) == "classic"

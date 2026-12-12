@@ -314,17 +314,36 @@ def _scheme_map(dirs):
     return result
 
 
-def _is_hot_reload_theme(path):
-    """只处理用户目录里生成的配色（matugen/DMS）；内置主题交给 Krita 自己。"""
-    base = QStandardPaths.writableLocation(STANDARD_PATH.GenericDataLocation)
-    if not base:
-        return False
-    user_dir = (Path(base) / "color-schemes").resolve()
+def _is_within(path, root):
     try:
-        Path(path).resolve().relative_to(user_dir)
+        path.relative_to(root)
     except ValueError:
         return False
     return True
+
+
+def _hot_reload_roots():
+    """允许热重载的配色目录；必须与 ``_scheme_dirs()`` 的用户目录一致。"""
+    roots = []
+    base = QStandardPaths.writableLocation(STANDARD_PATH.GenericDataLocation)
+    if base:
+        roots.append(Path(base) / "color-schemes")
+    roots.append(Path.home() / ".local/share/krita/color-schemes")
+    return roots
+
+
+def _is_hot_reload_theme(path):
+    """只处理用户目录里生成的配色（matugen/DMS）；内置主题交给 Krita 自己。
+
+    ``_scheme_dirs()`` 还会搜索 Krita 自己的 ``color-schemes`` 子目录。
+    搜索范围和热重载范围必须一致，否则用户把配色放进那个目录时会被
+    「能读到但不热重载」地静默忽略。
+    """
+    try:
+        resolved = Path(path).resolve()
+    except OSError:
+        return False
+    return any(_is_within(resolved, root.resolve()) for root in _hot_reload_roots())
 
 
 def _signature(path, palette):
@@ -368,12 +387,9 @@ class ThemeWatcher(QObject):
         self._timer.timeout.connect(self.reload)
         self._watcher.fileChanged.connect(self._schedule)
         self._watcher.directoryChanged.connect(self._schedule)
-        self._watched = set()
         self._last_signature = None
 
-        self._watch_config()
-        for directory in _scheme_dirs():
-            self._watch_path(directory)
+        self._sync_watches()
 
         resolved = self._resolve()
         if resolved is not None:
@@ -388,17 +404,39 @@ class ThemeWatcher(QObject):
 
     def _watch_path(self, path):
         text = str(path)
-        if text in self._watched or not Path(text).exists():
+        if not text:
             return
-        if self._watcher.addPath(text):
-            self._watched.add(text)
+        try:
+            if not Path(text).exists():
+                return
+        except OSError:
+            return
+        # 不要缓存「已经加过」的状态：QFileSystemWatcher 在文件被 rename /
+        # 原子替换后会丢掉该路径，缓存会让它永远加不回来，热重载静默失效。
+        # addPath 对已在监听的路径是幂等的。
+        self._watcher.addPath(text)
 
     def _watch_config(self):
         # 只监听 kritarc 文件本身；主题切换时 Krita 会自己应用新调色板，
         # 这里主要是在壁纸变化后重新确认当前主题名。
         self._watch_path(_config_path())
 
+    def _sync_watches(self):
+        """重新对账监听集合：kritarc + 当前存在的配色目录。
+
+        Qt 在文件被替换 / 删除后会移除对应路径，目录被删也一样；配色目录
+        还可能在运行期间才被创建。每次 reload 前对账一次，避免「路径丢了
+        之后再也加不回来」。
+        """
+        self._watch_config()
+        for directory in _scheme_dirs():
+            self._watch_path(directory)
+
     def _schedule(self, _path=None):
+        if _path:
+            # 替换 / 删除时 Qt 也会发 fileChanged，随后丢弃该路径；这里先补
+            # 一次，文件暂时不存在时由 reload() 的 _sync_watches 兜底。
+            self._watch_path(_path)
         if not self._timer.isActive():
             self._timer.start()
 
@@ -424,17 +462,20 @@ class ThemeWatcher(QObject):
 
     def reload(self):
         """防抖结束后调用：颜色没变就不动。"""
+        # 先补齐监听：文件被原子替换后 Qt 已经丢掉路径，即使这次解析不到
+        # 主题（例如还在用内置主题），也要保证之后的切换能继续触发。
+        self._sync_watches()
+
         resolved = self._resolve()
         if resolved is None:
             return
 
         path, palette, signature = resolved
+        self._watch_path(path)
         if signature == self._last_signature:
-            self._watch_path(path)
             return
 
         self._last_signature = signature
-        self._watch_path(path)
         self._apply(path, palette)
 
     def _apply(self, path, palette):

@@ -10,7 +10,7 @@
 菜单动画在 ``menu_animation.py``，缩放浮层/数字动画在 ``zoom_animator.py``。
 """
 
-__version__ = "1.12.9"
+__version__ = "1.13.0"
 
 from krita import Extension, Krita
 
@@ -62,6 +62,9 @@ class DMSModernUIExtension(Extension):
         # matugen 注入的原始主色；与插件改写后的 Highlight 分开保存
         self._primary = None
         self._applied_highlight = None
+        # 语义色缓存：绘制路径会频繁取色，调色板没变就不重算
+        self._colors_cache = None
+        self._colors_cache_key = None
         # 最近一次写入后的完整调色板签名，用于识别外部重放
         self._applied_signature = None
         self._syncing_palette = False
@@ -228,7 +231,15 @@ class DMSModernUIExtension(Extension):
         if self._applied_highlight is None or raw_highlight != self._applied_highlight:
             self._primary = raw_highlight
 
-        return get_theme_colors(palette, COLOR_ROLE, primary=self._primary)
+        # 绘制路径（delegate / tooltip / 缩放浮层）会频繁取色，
+        # 调色板没变就直接复用上一次的结果。
+        key = (self._palette_signature(palette), self._primary.name())
+        if self._colors_cache is None or self._colors_cache_key != key:
+            self._colors_cache = get_theme_colors(
+                palette, COLOR_ROLE, primary=self._primary
+            )
+            self._colors_cache_key = key
+        return dict(self._colors_cache)
 
     def _palette_signature(self, palette=None):
         """当前调色板的完整签名。
@@ -375,17 +386,24 @@ class DMSModernUIExtension(Extension):
 
         for win in Krita.instance().windows():
             qwin = win.qwindow()
-            patch_node_tooltips(qwin)
-            patch_welcome_page(qwin, colors)
-            patch_preset_views(qwin, colors)
-            patch_workspace_chooser(qwin, colors)
-            patch_angle_spinbox(qwin)
-            patch_dock_titles(qwin)
-            patch_layer_editor(qwin, colors)
-            apply_menu_text_settings(qwin)
-            apply_menu_visibility_settings(qwin)
-            self.apply_toolbox_settings(qwin)
-            self.apply_toolkit_mode(qwin)
+            # 这里挂在 windowCreated 和 1 秒定时器上：单个窗口抛错不能连带
+            # 后面的窗口一起丢掉补丁，也不能让异常逃出 slot。
+            try:
+                # 菜单栏被 Krita 重建后 DMS UI 入口会消失，这里幂等地补一次。
+                setup_ui_settings(win, self)
+                patch_node_tooltips(qwin)
+                patch_welcome_page(qwin, colors)
+                patch_preset_views(qwin, colors)
+                patch_workspace_chooser(qwin, colors)
+                patch_angle_spinbox(qwin)
+                patch_dock_titles(qwin)
+                patch_layer_editor(qwin, colors)
+                apply_menu_text_settings(qwin)
+                apply_menu_visibility_settings(qwin)
+                self.apply_toolbox_settings(qwin)
+                self.apply_toolkit_mode(qwin)
+            except Exception as error:  # noqa: BLE001 - 补丁失败不应影响 Krita
+                print(f"[DMS UI] 窗口补丁失败：{error}")
 
         # 主题热切换时，已打开的配置对话框也要同步（关掉再开也能命中 Show 钩子）
         for widget in self.app.topLevelWidgets():

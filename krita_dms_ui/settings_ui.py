@@ -39,7 +39,16 @@ def read_bool_setting(key, default=True):
     raw = Krita.instance().readSetting(
         SETTINGS_GROUP, key, "true" if default else "false"
     )
-    return str(raw).lower() == "true"
+    if isinstance(raw, bool):
+        return raw
+    text = str(raw).strip().lower()
+    # kritarc 里既可能是 true/false，也可能是手改的 1 / yes / on；
+    # 旧实现只认 "true"，其余一律当 False，会把用户打开的开关悄悄关掉。
+    if text in ("true", "1", "yes", "on"):
+        return True
+    if text in ("false", "0", "no", "off"):
+        return False
+    return text == "true"
 
 
 def write_bool_setting(key, value):
@@ -134,7 +143,7 @@ def setup_ui_settings(window, extension):
         return
 
     action_settings = window.createAction("dms_settings", "DMS UI", "")
-    action_settings.setToolTip("打开 DMS UI 设置（工具箱）")
+    action_settings.setToolTip("打开 DMS UI 设置")
     action_settings.triggered.connect(
         lambda _checked=False, q=qwin, ext=extension: open_settings_dialog(
             q, ext
