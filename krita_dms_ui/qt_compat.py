@@ -264,17 +264,6 @@ ALIGN_RIGHT = Qt.AlignmentFlag.AlignRight if IS_QT6 else Qt.AlignRight
 ALIGN_HCENTER = Qt.AlignmentFlag.AlignHCenter if IS_QT6 else Qt.AlignHCenter
 ALIGN_VCENTER = Qt.AlignmentFlag.AlignVCenter if IS_QT6 else Qt.AlignVCenter
 ALIGN_TOP = Qt.AlignmentFlag.AlignTop if IS_QT6 else Qt.AlignTop
-LEFT_BUTTON = Qt.MouseButton.LeftButton if IS_QT6 else Qt.LeftButton
-TITLEBAR_NORMAL = (
-    QStyle.StandardPixmap.SP_TitleBarNormalButton
-    if IS_QT6
-    else QStyle.SP_TitleBarNormalButton
-)
-TITLEBAR_CLOSE = (
-    QStyle.StandardPixmap.SP_TitleBarCloseButton
-    if IS_QT6
-    else QStyle.SP_TitleBarCloseButton
-)
 
 # ---- QTextDocument：NodeToolTip 预览卡片排版 ----
 TEXT_LENGTH_TYPE = QTextLength.Type if IS_QT6 else QTextLength

@@ -92,32 +92,6 @@ KisPresetChooser QListView#ResourceItemview {
 /* ====== 停靠窗口 & 标签页 ====== */
 QDockWidget { border: none; margin: 0px; titlebar-close-icon: url(none); titlebar-normal-icon: url(none); }
 QDockWidget::title { background: transparent; padding: 0px; margin: 0px; }
-QDockWidget[dmsFloating="true"] {
-    background-color: {{BG}};
-    border: 1px solid {{BORDER}};
-    border-radius: 12px;
-}
-QWidget#dmsDockTitleBar {
-    background-color: {{SURFACE_CONTAINER_HIGH}};
-    border: none;
-    border-bottom: 1px solid {{BORDER}};
-    border-top-left-radius: 12px;
-    border-top-right-radius: 12px;
-}
-QLabel#dmsDockTitleLabel {
-    color: {{TEXT}};
-    background: transparent;
-    font-weight: 600;
-    padding-left: 2px;
-}
-QToolButton#dmsDockTitleButton {
-    background: transparent;
-    border: none;
-    border-radius: 6px;
-    padding: 3px;
-}
-QToolButton#dmsDockTitleButton:hover { background-color: {{SURFACE_CONTAINER_HIGHEST}}; }
-QToolButton#dmsDockTitleButton:pressed { background-color: {{PRIMARY_CONTAINER}}; }
 
 QTabWidget { border: none; background: {{BG}}; }
 QTabWidget::pane { border: none; background: {{BG}}; margin-top: -1px; }

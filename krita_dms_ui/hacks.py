@@ -31,7 +31,6 @@ from .qt_compat import (
     HLINE,
     ITEM_USER_ROLE,
     KEEP_ANCHOR,
-    LEFT_BUTTON,
     LINE_HEIGHT_PROPORTIONAL,
     MOUSE_BUTTON_DBLCLICK_EVENT,
     NO_BRUSH,
@@ -52,13 +51,10 @@ from .qt_compat import (
     SCROLLBAR_ALWAYS_OFF,
     SHOW_EVENT,
     SIZE_POLICY,
-    SIZE_POLICY_PREFERRED,
     STATE_FLAG,
     STRONG_FOCUS,
     TEXT_BESIDE_ICON,
     TEXT_LENGTH_TYPE,
-    TITLEBAR_CLOSE,
-    TITLEBAR_NORMAL,
     WA_NO_SYSTEM_BACKGROUND,
     WA_STYLED_BACKGROUND,
     WA_TRANSLUCENT_BACKGROUND,
@@ -72,7 +68,6 @@ from .qt_compat import (
     QDoubleSpinBox,
     QFont,
     QFrame,
-    QHBoxLayout,
     QFontMetrics,
     QFontMetricsF,
     QLabel,
@@ -1466,135 +1461,31 @@ def _apply_menu_chrome(menu):
     )
 
 
-def _dock_global_pos(event):
-    if hasattr(event, "globalPosition"):
-        return event.globalPosition().toPoint()
-    return event.globalPos()
-
-
-class DMSDockTitleBar(QWidget):
-    """Floating docker title bar in the same M3 language as the rest of DMS UI."""
-
-    def __init__(self, dock):
-        super().__init__(dock)
-        self.dock = dock
-        self._drag_offset = None
-        self.setObjectName("dmsDockTitleBar")
-        self.setToolTip("拖动移动窗口，双击停靠")
-
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 0, 5, 0)
-        layout.setSpacing(4)
-
-        self.title = QLabel(self._clean_title(), self)
-        self.title.setObjectName("dmsDockTitleLabel")
-        self.title.setAttribute(WA_TRANSPARENT_FOR_MOUSE, True)
-        self.title.setSizePolicy(
-            SIZE_POLICY.Expanding, SIZE_POLICY_PREFERRED
-        )
-        layout.addWidget(self.title, 1)
-
-        self.float_button = self._title_button(
-            TITLEBAR_NORMAL, "停靠"
-        )
-        self.float_button.clicked.connect(self._toggle_float)
-        layout.addWidget(self.float_button, 0, ALIGN_VCENTER)
-
-        self.close_button = self._title_button(TITLEBAR_CLOSE, "关闭")
-        self.close_button.clicked.connect(dock.close)
-        layout.addWidget(self.close_button, 0, ALIGN_VCENTER)
-
-        dock.windowTitleChanged.connect(self._sync_title)
-        self.setFixedHeight(34)
-
-    def _clean_title(self):
-        return self.dock.windowTitle().replace("&", "").strip()
-
-    def _title_button(self, pixmap, tooltip):
-        button = QToolButton(self)
-        button.setObjectName("dmsDockTitleButton")
-        button.setAutoRaise(True)
-        button.setIcon(self.style().standardIcon(pixmap))
-        button.setIconSize(QSize(14, 14))
-        button.setFixedSize(24, 24)
-        button.setToolTip(tooltip)
-        button.setCursor(POINTING_HAND)
-        button.setFocusPolicy(NO_FOCUS)
-        return button
-
-    def _sync_title(self, *_):
-        self.title.setText(self._clean_title())
-
-    def _toggle_float(self):
-        self.dock.setFloating(not self.dock.isFloating())
-
-    def mousePressEvent(self, event):
-        if event.button() == LEFT_BUTTON and self.dock.isFloating():
-            self._drag_offset = (
-                _dock_global_pos(event) - self.dock.frameGeometry().topLeft()
-            )
-            event.accept()
-            return
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event):
-        if self._drag_offset is not None and event.buttons() & LEFT_BUTTON:
-            self.dock.move(_dock_global_pos(event) - self._drag_offset)
-            event.accept()
-            return
-        super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event):
-        if self._drag_offset is not None:
-            self._drag_offset = None
-            event.accept()
-            return
-        super().mouseReleaseEvent(event)
-
-    def mouseDoubleClickEvent(self, event):
-        if event.button() == LEFT_BUTTON and self.dock.isFloating():
-            self.dock.setFloating(False)
-            event.accept()
-            return
-        super().mouseDoubleClickEvent(event)
-
-
-def _repolish_dock(dock):
-    style = dock.style()
-    style.unpolish(dock)
-    style.polish(dock)
-
-
 def _dock_title_hidden(dock):
     return bool(dock.property("dmsDockTitleHidden"))
 
 
-def _show_modern_dock_title(dock):
-    if dock.property("dmsModernDockTitle"):
+def _restore_dock_title(dock):
+    if not _dock_title_hidden(dock):
         return
-    if not hasattr(dock, "_dms_original_title_bar"):
-        dock._dms_original_title_bar = dock.titleBarWidget()
+    original = getattr(dock, "_dms_original_title_bar", None)
+    dock.setTitleBarWidget(original)
     dock.setProperty("dmsDockTitleHidden", False)
-    dock.setProperty("dmsModernDockTitle", True)
-    dock.setProperty("dmsFloating", True)
-    dock.setTitleBarWidget(DMSDockTitleBar(dock))
-    _repolish_dock(dock)
 
 
 def _hide_dock_title(dock):
     if _dock_title_hidden(dock):
         return
-    if not hasattr(dock, "_dms_original_title_bar"):
-        dock._dms_original_title_bar = dock.titleBarWidget()
     dock.setProperty("dmsDockTitleHidden", True)
-    dock.setProperty("dmsModernDockTitle", False)
-    dock.setProperty("dmsFloating", False)
+    dock._dms_original_title_bar = dock.titleBarWidget()
     dock.setTitleBarWidget(QWidget(dock))
-    _repolish_dock(dock)
 
 
 def patch_dock_titles(qwin):
-    """Hide docked titles and give floating dockers a modern M3 title bar."""
+    """隐藏所有 docker 的重复标题栏，浮动时恢复。
+
+    标题栏里的浮动/关闭按钮由 DMS UI 设置页接管，停靠时不再占用一行。
+    """
     for dock in qwin.findChildren(QDockWidget):
         if not dock.windowTitle().strip():
             continue
@@ -1602,11 +1493,11 @@ def patch_dock_titles(qwin):
             dock.setProperty("dmsDockTitleConnected", True)
             dock.topLevelChanged.connect(
                 lambda floating, d=dock: (
-                    _show_modern_dock_title(d) if floating else _hide_dock_title(d)
+                    _restore_dock_title(d) if floating else _hide_dock_title(d)
                 )
             )
         if dock.isFloating():
-            _show_modern_dock_title(dock)
+            _restore_dock_title(dock)
         else:
             _hide_dock_title(dock)
 
