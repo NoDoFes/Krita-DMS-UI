@@ -13,3 +13,8 @@ dist/
 
 # 系统文件
 .DS_Store
+
+# 本地调试与审查草稿
+/krita_dms_ui/debug.py
+/review-draft.md
+/review-final.md
