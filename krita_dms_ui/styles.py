@@ -124,6 +124,23 @@ QTreeView::item:selected, QListView::item:selected, QListWidget::item:selected {
    （图层样式里的「等高线 / 纹理」就是这种行）。 */
 QTreeView::item:disabled, QListView::item:disabled, QListWidget::item:disabled { color: {{TEXT_DISABLED}}; background-color: transparent; }
 
+/* 快捷键编辑器：表格保持紧凑、方形。
+   单击单元格后 Krita 会一直保持 selected，即使鼠标移开；这里不再铺强调色，
+   只在真正悬停时显示 HOVER_BG，避免“没有操作却有一块蓝色选中块”。 */
+KisShortcutsEditor QTreeView::item {
+    border-radius: 0px;
+    margin: 0px;
+    padding: 2px 6px;
+}
+KisShortcutsEditor QTreeView::item:selected {
+    background-color: transparent;
+    color: {{TEXT}};
+}
+KisShortcutsEditor QTreeView::item:hover {
+    background-color: {{HOVER_BG}};
+    color: {{TEXT}};
+}
+
 /* ====== 分隔线 ======
    Krita / KDE 的 KSeparator 与 Designer「Line」都是 QFrame 的 HLine / VLine，
    默认用调色板亮色描边，深色主题下就是一条白线。统一去掉，布局位置保留。 */
