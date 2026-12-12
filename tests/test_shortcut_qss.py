@@ -12,7 +12,6 @@ background. Hover is the only state that should show the hover layer.
 from __future__ import annotations
 
 import ast
-import re
 import unittest
 from pathlib import Path
 
@@ -20,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STYLES_PATH = ROOT / "krita_dms_ui" / "styles.py"
 
 ITEM = "KisShortcutsEditor QTreeView::item"
+GENERIC_ITEM = "QTreeView::item"
 SELECTED = f"{ITEM}:selected"
 HOVER = f"{ITEM}:hover"
 
@@ -40,17 +40,29 @@ def load_qss() -> str:
 
 
 def rule_body(qss: str, selector: str) -> str:
-    """Return the declaration block for a selector, or fail with a clear error."""
-    # QSS token values contain braces ({{HOVER_BG}}), so match the closing
-    # brace at the start of a line instead of the first ``}`` character.
-    pattern = re.compile(
-        rf"(?m)^{re.escape(selector)}\s*\{{\n?(.*?)^\}}",
-        re.DOTALL,
-    )
-    match = pattern.search(qss)
-    if match is None:
-        raise AssertionError(f"missing QSS rule: {selector}")
-    return match.group(1)
+    """Return the declaration block containing a selector, or fail clearly.
+
+    Selectors can be grouped on one comma-separated line, e.g.
+    ``QTreeView::item, QListView::item, QListWidget::item { ... }``.
+    Parsing is line-based because QSS token values contain braces and some
+    rules are written on a single line.
+    """
+    line_start = 0
+    while True:
+        line_end = qss.find("\n", line_start)
+        if line_end == -1:
+            break
+        line = qss[line_start:line_end]
+        if "{" in line:
+            selectors = [part.strip() for part in line.split("{", 1)[0].split(",")]
+            if selector in selectors:
+                body_start = line_end + 1
+                body_end = qss.find("\n}", body_start)
+                if body_end == -1:
+                    raise AssertionError(f"unterminated QSS rule: {selector}")
+                return qss[body_start:body_end]
+        line_start = line_end + 1
+    raise AssertionError(f"missing QSS rule: {selector}")
 
 
 def declarations(body: str) -> dict[str, str]:
@@ -86,11 +98,13 @@ class ShortcutEditorQssTests(unittest.TestCase):
         # would paint transparent over the hover layer.
         self.assertLess(self.qss.index(SELECTED), self.qss.index(HOVER))
 
-    def test_shortcut_rows_are_compact_and_square(self) -> None:
-        decls = declarations(rule_body(self.qss, ITEM))
-        self.assertEqual(decls.get("border-radius"), "0px")
-        self.assertEqual(decls.get("margin"), "0px")
-        self.assertEqual(decls.get("padding"), "2px 6px")
+    def test_shortcut_rows_keep_previous_spacing_and_square(self) -> None:
+        generic = declarations(rule_body(self.qss, GENERIC_ITEM))
+        specific = declarations(rule_body(self.qss, ITEM))
+        effective = {**generic, **specific}
+        self.assertEqual(effective.get("border-radius"), "0px")
+        self.assertEqual(effective.get("margin"), "2px 0px")
+        self.assertEqual(effective.get("padding"), "8px 6px")
 
 
 if __name__ == "__main__":
