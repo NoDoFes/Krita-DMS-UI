@@ -22,6 +22,7 @@ from .qt_compat import (
     ANTIALIASING,
     COLOR_ROLE,
     HIDE_EVENT,
+    MOUSE_BUTTON_DBLCLICK_EVENT,
     NO_FRAME,
     NO_FOCUS,
     NO_PEN,
@@ -615,11 +616,15 @@ class DMSToolKitWidget(QWidget):
 
         content = QWidget()
         content.setObjectName("dmsToolkitContent")
+        content.setToolTip("双击空白处切换浮动 / 停靠")
         layout = QGridLayout(content)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
         layout.setAlignment(ALIGN_HCENTER | ALIGN_TOP)
         self.scroll.setWidget(content)
+        self._content = content
+        content.installEventFilter(self)
+        self.scroll.viewport().installEventFilter(self)
         self.group_layout = layout
         self._connect()
         self._rebuild()
@@ -707,6 +712,12 @@ class DMSToolKitWidget(QWidget):
         # when switching workspaces. Reflow once more after the layout settles.
         self._reflow_timer.start()
 
+    def toggle_floating(self):
+        """Double-clicking empty toolkit space floats or docks the docker."""
+        if self.docker is None:
+            return
+        self.docker.setFloating(not self.docker.isFloating())
+
     def open_popup(self, group_button):
         self._close_popup()
         self.popup = ToolPopup(group_button.group, self.buttons, self)
@@ -792,6 +803,13 @@ class DMSToolKitWidget(QWidget):
             native.installEventFilter(self)
 
     def eventFilter(self, obj, event):
+        if (
+            event.type() == MOUSE_BUTTON_DBLCLICK_EVENT
+            and obj in (self._content, self.scroll.viewport())
+            and event.button() == _LEFT_BUTTON
+        ):
+            self.toggle_floating()
+            return True
         if event.type() in (SHOW_EVENT, HIDE_EVENT):
             self.sync_states()
         return False
