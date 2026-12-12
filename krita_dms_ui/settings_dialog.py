@@ -23,9 +23,9 @@ from .qt_compat import (
     QPushButton,
     QSize,
     QSpinBox,
+    Qt,
     QVBoxLayout,
     QWidget,
-    Qt,
 )
 from .settings_ui import (
     DEFAULT_TOOLBOX_WIDTH,

@@ -15,8 +15,12 @@ from .qt_compat import (
     HIDE_EVENT,
     PAINT_EVENT,
     POLISH_EVENT,
+    REGION_ELLIPSE,
+    RESIZE_EVENT,
     SHOW_EVENT,
     UPDATE_REQUEST_EVENT,
+    WA_NO_SYSTEM_BACKGROUND,
+    WA_TRANSLUCENT_BACKGROUND,
     QColor,
     QLabel,
     QObject,
@@ -26,10 +30,6 @@ from .qt_compat import (
     QRectF,
     QRegion,
     QTimer,
-    REGION_ELLIPSE,
-    RESIZE_EVENT,
-    WA_NO_SYSTEM_BACKGROUND,
-    WA_TRANSLUCENT_BACKGROUND,
     sip,
 )
 

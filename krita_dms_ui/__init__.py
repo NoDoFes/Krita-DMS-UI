@@ -14,6 +14,7 @@ __version__ = "1.13.4"
 
 from krita import Extension, Krita
 
+from .brush_editor_ui import BrushEditorUiFilter
 from .hacks import (
     MenuFilter,
     ensure_indicator_style,
@@ -46,7 +47,6 @@ from .styles import build_qss, get_theme_colors
 from .theme_watcher import ThemeWatcher
 from .toolbox_tools import ToolboxToolController, find_toolbox
 from .toolkit_docker import ToolKitController
-from .brush_editor_ui import BrushEditorUiFilter
 from .zoom_animator import ZoomUiFilter
 
 

@@ -18,6 +18,8 @@ from html import unescape
 
 from krita import Krita
 
+from .delegate_chain import alive as _alive
+from .delegate_chain import delegate_chain as _delegate_chain
 from .qt_compat import (
     ALIGN_LEFT,
     ALIGN_VCENTER,
@@ -43,8 +45,8 @@ from .qt_compat import (
     POINTING_HAND,
     POLISH_EVENT,
     PRIMITIVE_ELEMENT,
-    RESIZE_EVENT,
     REGION_ELLIPSE,
+    RESIZE_EVENT,
     RIGHT_TO_LEFT,
     ROUND_CAP,
     ROUND_JOIN,
@@ -65,15 +67,15 @@ from .qt_compat import (
     QColor,
     QDesktopServices,
     QDialog,
+    QDockWidget,
     QDoubleSpinBox,
     QFont,
-    QFrame,
     QFontMetrics,
     QFontMetricsF,
+    QFrame,
     QLabel,
     QListView,
     QListWidget,
-    QDockWidget,
     QMenu,
     QObject,
     QPainter,
@@ -102,7 +104,6 @@ from .qt_compat import (
     QWidget,
     sip,
 )
-from .delegate_chain import alive as _alive, delegate_chain as _delegate_chain
 from .styles import get_indicator_colors
 
 

@@ -8,7 +8,9 @@ Krita 的 ``KisCategorizedItemDelegate`` 会把锁图标画在行右侧，但只
 右侧传感器列表不经过这里。
 """
 
-from .delegate_chain import CHAIN_LIMIT, alive as _alive, chain_has as _chain_has
+from .delegate_chain import CHAIN_LIMIT
+from .delegate_chain import alive as _alive
+from .delegate_chain import chain_has as _chain_has
 from .qt_compat import (
     ANTIALIASING,
     ITEM_USER_ROLE,
