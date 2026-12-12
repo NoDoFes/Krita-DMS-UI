@@ -10,7 +10,7 @@
 菜单动画在 ``menu_animation.py``，缩放浮层/数字动画在 ``zoom_animator.py``。
 """
 
-__version__ = "1.12.7"
+__version__ = "1.12.8"
 
 from krita import Extension, Krita
 
