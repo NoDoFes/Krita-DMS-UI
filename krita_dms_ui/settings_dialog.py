@@ -7,8 +7,6 @@
 from krita import Krita
 
 from .qt_compat import (
-    NO_FRAME,
-    SCROLLBAR_AS_NEEDED,
     WA_DELETE_ON_CLOSE,
     QCheckBox,
     QComboBox,
@@ -23,7 +21,6 @@ from .qt_compat import (
     QListWidgetItem,
     QMessageBox,
     QPushButton,
-    QScrollArea,
     QSize,
     QSpinBox,
     QVBoxLayout,
@@ -161,10 +158,18 @@ class DMSSettingsDialog(QDialog):
         self.setObjectName("dmsSettingsDialog")
         self.setWindowTitle("DMS UI 设置")
         self.setAttribute(WA_DELETE_ON_CLOSE, True)
-        self.resize(1000, 780)
         self.setMinimumSize(880, 640)
 
         self._build()
+
+        # 右侧不要滚动条：默认按内容把窗口撑开，宁可窗口大一点，
+        # 也不让用户往下拉才能看全。
+        self.layout().activate()
+        minimum = self.minimumSizeHint()
+        self.resize(
+            max(1000, minimum.width()),
+            max(860, minimum.height()),
+        )
 
     # ---- 布局 ----------------------------------------------------------
 
@@ -202,22 +207,13 @@ class DMSSettingsDialog(QDialog):
         body.addWidget(self._build_toolbox_card(), 1)
         page_layout.addLayout(body, 1)
 
-        outer.addWidget(self._wrap_page(page), 1)
+        outer.addWidget(page, 1)
 
         footer = QWidget()
         footer_layout = QHBoxLayout(footer)
         footer_layout.setContentsMargins(28, 10, 28, 16)
         footer_layout.addLayout(self._build_footer())
         outer.addWidget(footer)
-
-    def _wrap_page(self, page):
-        scroll = QScrollArea()
-        scroll.setObjectName("dmsSettingsScroll")
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(NO_FRAME)
-        scroll.setHorizontalScrollBarPolicy(SCROLLBAR_AS_NEEDED)
-        scroll.setWidget(page)
-        return scroll
 
     def _build_menu_card(self):
         card = QFrame()

@@ -124,6 +124,15 @@ QTreeView::item:selected, QListView::item:selected, QListWidget::item:selected {
    （图层样式里的「等高线 / 纹理」就是这种行）。 */
 QTreeView::item:disabled, QListView::item:disabled, QListWidget::item:disabled { color: {{TEXT_DISABLED}}; background-color: transparent; }
 
+/* ====== 分隔线 ======
+   Krita / KDE 的 KSeparator 与 Designer「Line」都是 QFrame 的 HLine / VLine，
+   默认用调色板亮色描边，深色主题下就是一条白线。统一去掉，布局位置保留。 */
+QFrame[frameShape="4"], QFrame[frameShape="5"],
+KSeparator {
+    background: transparent;
+    border: none;
+}
+
 /* ====== 笔刷编辑器：左侧选项列表 / 右侧压感传感器列表 ======
    两边统一成同一套紧凑行高；外层各自保留 M3 圆角容器。
    QListView 的 viewport 不会按圆角裁切背景，所以外层用 BG 与
@@ -424,8 +433,6 @@ KisWelcomePageWidget QTextBrowser {
 
 /* ====== DMS 设置窗口 ====== */
 QDialog#dmsSettingsDialog { background-color: {{BG}}; }
-QScrollArea#dmsSettingsScroll { background: transparent; border: none; }
-QScrollArea#dmsSettingsScroll > QWidget > QWidget { background: transparent; }
 QWidget#dmsSettingsPage { background-color: {{BG}}; }
 QFrame#dmsSettingsSidebar {
     background-color: {{SURFACE_CONTAINER}};
