@@ -6,32 +6,17 @@
 </head>
 <body>
     <h1>DMS Modern UI for Krita</h1>
-    <p>用于配合 dank material shell + niri 环境下动态配色的一套 krita UI 插件。</p>
-    <p>主要作用是修改 krita 的 UI 样式：圆角、现代化、鼠标悬停高亮等。拥有读取主题色彩的功能，配合 dank shell（mutagen）主题风味最佳。</p>
+    <p>用于配合 DankMaterialShell + niri 环境动态配色的一套 Krita UI 插件。</p>
+    <p>主要作用是修改 Krita 的 UI 样式：圆角、现代化、鼠标悬停高亮等。它能直接读取主题色彩，配合 DankMaterialShell（matugen）主题效果最佳。</p>
     <p>当前版本：<strong>1.13.3</strong></p>
-
-    <h2>项目关系</h2>
-    <pre>
-Krita UI Redesign（2020，Kapyia &amp; Pedro Reis）
-        ↓
-Krita-MorandiUI（LanRhyme）
-        ↓
-Krita-DMS-UI / DMS Modern UI（本项目）
-    </pre>
-    <p>本项目很大程度上参照了 <a href="https://github.com/LanRhyme/Krita-MorandiUI">Krita-MorandiUI</a>；配色另外接的是 DankMaterialShell / matugen 的动态调色板（这是配色来源，不是上游项目）。三个 UI 项目都按 GPL-3.0 分发。</p>
 
     <h2>功能</h2>
     <ul>
-        <li>从 Krita 的 <code>QPalette</code> 取色，跟随 matugen / DankMaterialShell，深色浅色都适配。</li>
-        <li>菜单栏、工具栏、菜单、标签页、面板、输入框、滚动条统一圆角。</li>
-        <li>M3 状态层，勾选控件用 <code>QProxyStyle</code> 自绘。</li>
-        <li>菜单、子菜单、ComboBox、tooltip 淡入淡出，时长跟随 DMS。</li>
-        <li>换壁纸后监听 <code>.colors</code> 热重载配色，不用重启 Krita。</li>
-        <li>欢迎页整理，SpinBox 箭头换成 SVG 图标。</li>
-        <li><code>DMS UI</code>：点击菜单栏右侧的入口直接打开独立设置窗口。菜单 / 界面和工具栏分组合并在同一页：左侧是菜单与行为，右侧是工具栏分组编辑器。</li>
-        <li>Krita 原生「配置 Krita」窗口也纳入 M3：左侧导航不再横向滚动，去掉标题分隔线和标签栏底线，次级分组框改为圆角描边。</li>
-        <li>鼠标缩放的浮动提示改为 M3 圆角浮层；浮层和状态栏右下角的缩放数字会随滚轮缓动计数，四位数按纯数字显示（4000.0，不带千位逗号）。</li>
-        <li>笔刷预设、图案和渐变网格的悬停 / 选中改为 M3 圆角状态层；选中态保留 Krita 原代理的强调色叠色和边框，不再变成黑块。资源悬停解释窗口、全局 tooltip 和 KisPopupButtonFrame 弹窗统一为圆角面板，不再出现直角白框。</li>
+        <li>菜单栏、工具栏、菜单、标签页、面板、输入框和滚动条统一为圆角现代化样式。</li>
+        <li>跟随 matugen / DankMaterialShell 动态配色，深色和浅色主题都可使用。</li>
+        <li>换壁纸后自动热重载配色，不需要重启 Krita。</li>
+        <li><strong>DMS UI</strong> 设置窗口：调整界面行为，并管理左侧工具栏分组。</li>
+        <li>动态缩放的浮动提示，以及菜单、下拉列表等弹出动画。</li>
     </ul>
 
     <h2>安装</h2>
@@ -52,22 +37,20 @@ ln -sfn "$PWD/krita_dms_ui.desktop" ~/.local/share/krita/pykrita/krita_dms_ui.de
     <p>然后打开 <strong>设置 → 配置 Krita → Python 插件管理器</strong>，勾选 <strong>DMS Modern UI</strong>，重启 Krita。</p>
 
     <h2>使用</h2>
-    <p>点击菜单栏最右侧的 <strong>DMS UI</strong> 会直接打开单页设置窗口，界面和工具栏设置集中在一起：</p>
+    <p>点击菜单栏最右侧的 <strong>DMS UI</strong> 打开单页设置窗口，界面和工具栏设置集中在一起：</p>
     <ul>
         <li><strong>界面</strong>：显示 / 隐藏顶部菜单；隐藏菜单栏快捷键提示；开关菜单 / 下拉列表动画。</li>
-        <li><strong>工具栏</strong>：在同一页右侧调整分组栏宽度；DMS ToolKit 按用途把全部工具分成 9 个分组，每组只显示一个默认工具图标，单击使用默认工具，双击在右侧打开纯图标紧凑工具选择窗口。选择组内工具后，当前窗口的分组图标会立即切换成该工具，但不会写入设置；新画布仍按保存的默认图标显示。分组编辑器支持新建 / 删除 / 排序分组、增删组内工具、指定默认工具，也可以以任意工具为底子建组。分组栏会跟随 docker 位置自动竖排或横排：左右窄栏为单列，顶部 / 底部横栏按空间铺成多行多列。双击 DMS ToolKit 空白处可切换浮动 / 停靠；浮动后拖动窗口边缘改变宽高，分组栏会自动重排。</li>
+        <li><strong>工具栏</strong>：调整分组栏宽度；开关 DMS ToolKit；分组编辑器支持新建、删除、排序分组，增删组内工具，指定默认工具，也可以以任意工具为底子建组。单击使用默认工具，双击打开纯图标紧凑工具选择窗口。分组栏会跟随 docker 的竖排 / 横排位置自动调整列数和行数；双击空白处可切换浮动 / 停靠。</li>
     </ul>
     <p>窗口底部的「恢复默认值」会同时恢复界面和工具栏的默认值；点「确定」后统一写入 <code>kritarc</code> 并应用到所有窗口，点「取消」不保存。</p>
     <p>换壁纸后颜色会自动刷新，不需要手动重载。</p>
 
     <h2>已知问题</h2>
     <ul>
-        <li>主要是在 Krita 6.x / Linux 上试的，Krita 5 没充分测试。</li>
-        <li>不要和 Krita-MorandiUI、Style Sheet Loader 等 UI 插件同时开。</li>
-        <li>有些 Krita 自己画的控件改不到，只能单独补（比如调整透明度和笔刷大小的箭头，用的是自己做的 SVG）。</li>
-        <li>热重载后颜色和 QSS 会立刻变，但部分 KDE 图标可能要重启 Krita。</li>
-        <li>菜单淡出是把菜单最后一帧盖在主窗口上做的，超出主窗口的部分会被裁掉。</li>
-        <li>勾选控件是 <code>QProxyStyle</code> 自绘的，切 Krita 样式后可能出现问题，还没完全验证。</li>
+        <li>主要是在 Krita 6.x / Linux 上测试的，Krita 5 没有充分测试。</li>
+        <li>不要和 Krita-MorandiUI、Style Sheet Loader 等 UI 插件同时开启。</li>
+        <li>有些 Krita 自己绘制的控件无法直接修改，只能单独补充（例如调整透明度和笔刷大小的箭头使用自定义 SVG）。</li>
+        <li>热重载后颜色和 QSS 会立即更新，但部分 KDE 图标可能需要重启 Krita。</li>
     </ul>
 
     <h2>来源与许可</h2>
@@ -81,7 +64,8 @@ ln -sfn "$PWD/krita_dms_ui.desktop" ~/.local/share/krita/pykrita/krita_dms_ui.de
                 <li>GNU General Public License v3</li>
             </ul>
         </li>
+        <li>工具栏分组与双击展开工具的交互参考了 <a href="https://github.com/scottpetrovic/krita-toolbox">krita-toolbox</a>，其上游为 <a href="https://github.com/tubaca/ToolKit">ToolKit</a>。</li>
     </ul>
-    <p>本项目也按 <strong>GPL-3.0</strong> 分发，见项目根目录的 <code>LICENSE</code> 文件。本项目的实现离不开上面的项目作者，对他们实际感谢。</p>
+    <p>本项目也按 <strong>GPL-3.0</strong> 分发，见项目根目录的 <code>LICENSE</code> 文件。感谢上述项目的作者。</p>
 </body>
 </html>
