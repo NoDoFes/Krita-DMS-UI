@@ -18,21 +18,17 @@ from .qt_compat import (
     ANTIALIASING,
     COLOR_ROLE,
     HIDE_EVENT,
-    NO_BRUSH,
     NO_FRAME,
     NO_FOCUS,
+    NO_PEN,
     POINTING_HAND,
     SCROLLBAR_ALWAYS_OFF,
-    ROUND_CAP,
-    ROUND_JOIN,
     SHOW_EVENT,
     QApplication,
     QFrame,
     QGridLayout,
     QObject,
     QPainter,
-    QPainterPath,
-    QPen,
     QPoint,
     QPointF,
     QScrollArea,
@@ -377,9 +373,7 @@ class PopupToolButton(QToolButton):
     def _clicked(self):
         if not self.native.isEnabled():
             return
-        self.popup.owner.choose_tool(
-            self.popup.group, self.native.objectName()
-        )
+        self.popup.owner.choose_tool(self.native.objectName())
 
 
 class ToolPopup(QWidget):
@@ -400,10 +394,12 @@ class ToolPopup(QWidget):
         panel.setObjectName("dmsToolkitPopupPanel")
         outer.addWidget(panel)
 
+        # Show every configured tool, independent of Krita's per-document
+        # hidden state. Unavailable tools stay visible but disabled.
         tools = [
             buttons[tool_id]
             for tool_id in group["tools"]
-            if tool_id in buttons and not buttons[tool_id].isHidden()
+            if tool_id in buttons
         ]
         if not tools:
             self.setFixedSize(56, 56)
@@ -455,7 +451,7 @@ class ToolPopup(QWidget):
 
 
 class GroupButton(QToolButton):
-    """左侧分组按钮：一个代表图标 + 右下角折角提示还有子工具。"""
+    """左侧分组按钮：一个代表图标 + 右下角圆点提示还有子工具。"""
 
     def __init__(self, group, owner):
         super().__init__(owner)
@@ -481,24 +477,35 @@ class GroupButton(QToolButton):
     def native(self, tool_id):
         return self.owner.buttons.get(tool_id)
 
-    def default_native(self):
+    def configured_native(self):
+        """Return the icon source configured in DMS UI, never a document fallback."""
         native = self.native(self.group.get("default"))
-        if native is None or not native.isEnabled() or native.isHidden():
-            for tool_id in self.group.get("tools", []):
-                native = self.native(tool_id)
-                if (
-                    native is not None
-                    and native.isEnabled()
-                    and not native.isHidden()
-                ):
-                    break
+        if native is not None:
+            return native
+        for tool_id in self.group.get("tools", []):
+            native = self.native(tool_id)
+            if native is not None:
+                return native
+        return None
+
+    def default_native(self):
+        """Return a usable tool for activation, falling back only if disabled."""
+        native = self.configured_native()
+        if native is not None and native.isEnabled():
+            return native
+        for tool_id in self.group.get("tools", []):
+            candidate = self.native(tool_id)
+            if candidate is not None and candidate.isEnabled():
+                return candidate
         return native
 
     def refresh(self):
-        native = self.default_native()
+        # The rail is global: ignore Krita's per-document hidden tool buttons.
+        # Otherwise a new canvas can show different group icons than the layout
+        # configured in DMS UI.
+        native = self.configured_native()
         visible = any(
             self.native(tool_id) is not None
-            and not self.native(tool_id).isHidden()
             for tool_id in self.group.get("tools", [])
         )
         self.setVisible(visible)
@@ -533,29 +540,31 @@ class GroupButton(QToolButton):
             return
         painter = QPainter(self)
         painter.setRenderHint(ANTIALIASING, True)
+        # 右下角圆点徽标：外圈用高对比文字色保证选中时仍可见，内圈用
+        # 主题强调色；两圈叠在一起，即使强调色与选中底色接近也不会消失。
         if self.isChecked():
-            color = self.palette().color(COLOR_ROLE.Highlight)
-            color.setAlphaF(1.0)
+            core = self.palette().color(COLOR_ROLE.Highlight)
+            core.setAlphaF(1.0)
+            # WindowText is guaranteed to contrast with the surface; using
+            # HighlightedText can still blend into PRIMARY_CONTAINER in some
+            # Krita themes.
+            halo = self.palette().color(COLOR_ROLE.WindowText)
+            halo.setAlphaF(0.92)
         else:
-            color = self.palette().color(COLOR_ROLE.WindowText)
-            color.setAlphaF(0.55)
+            core = self.palette().color(COLOR_ROLE.WindowText)
+            core.setAlphaF(0.55)
+            halo = self.palette().color(COLOR_ROLE.WindowText)
+            halo.setAlphaF(0.16)
         width = self.width()
         height = self.height()
-        # 右下角的折角标记：只画两条边，圆头圆角，并留出圆角按钮的边距。
-        size = max(6.0, min(11.0, width * 0.16))
-        margin = max(4.0, width * 0.11)
-        right = width - margin
-        bottom = height - margin
-        path = QPainterPath()
-        path.moveTo(QPointF(right - size, bottom))
-        path.lineTo(QPointF(right, bottom))
-        path.lineTo(QPointF(right, bottom - size))
-        pen = QPen(color, max(1.5, size * 0.20))
-        pen.setCapStyle(ROUND_CAP)
-        pen.setJoinStyle(ROUND_JOIN)
-        painter.setPen(pen)
-        painter.setBrush(NO_BRUSH)
-        painter.drawPath(path)
+        radius = max(2.2, min(3.6, width * 0.065))
+        margin = max(4.5, width * 0.12)
+        center = QPointF(width - margin, height - margin)
+        painter.setPen(NO_PEN)
+        painter.setBrush(halo)
+        painter.drawEllipse(center, radius + 1.2, radius + 1.2)
+        painter.setBrush(core)
+        painter.drawEllipse(center, radius, radius)
         painter.end()
 
 
@@ -647,21 +656,18 @@ class DMSToolKitWidget(QWidget):
         activate_native(native)
         self.sync_states()
 
-    def choose_tool(self, group, tool_id):
+    def choose_tool(self, tool_id):
+        """Activate a popup tool without changing the layout.
+
+        The rail stays a global, stable layout. Group defaults are edited only
+        in DMS UI → Settings → Toolbar, so choosing a subtool never rewrites
+        ``kritarc`` or changes the group icon for some documents.
+        """
         native = self.buttons.get(tool_id)
         if native is None or not native.isEnabled():
             return
-        if tool_id in group.get("tools", []):
-            group["default"] = tool_id
-            save_groups(self.groups)
         self._close_popup()
         self.activate_tool(native)
-        # The group icon must immediately show the newly chosen default tool.
-        self._rebuild()
-        button = self.group_buttons.get(group.get("id"))
-        if button is not None:
-            button.setIcon(native.icon())
-            button.update()
 
     def sync_states(self, *_):
         if self._syncing:
