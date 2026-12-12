@@ -373,7 +373,9 @@ class PopupToolButton(QToolButton):
     def _clicked(self):
         if not self.native.isEnabled():
             return
-        self.popup.owner.choose_tool(self.native.objectName())
+        self.popup.owner.choose_tool(
+            self.popup.group, self.native.objectName()
+        )
 
 
 class ToolPopup(QWidget):
@@ -478,8 +480,15 @@ class GroupButton(QToolButton):
         return self.owner.buttons.get(tool_id)
 
     def configured_native(self):
-        """Return the icon source configured in DMS UI, never a document fallback."""
-        native = self.native(self.group.get("default"))
+        """Return the icon source for this group.
+
+        A tool selected from the picker changes the icon for the current
+        window only; the default stored in ``kritarc`` is left untouched.
+        """
+        tool_id = self.owner.display_defaults.get(
+            self.group["id"], self.group.get("default")
+        )
+        native = self.native(tool_id)
         if native is not None:
             return native
         for tool_id in self.group.get("tools", []):
@@ -512,7 +521,7 @@ class GroupButton(QToolButton):
         if native is not None:
             self.setIcon(native.icon())
             self.setToolTip(
-                f"{self.group['name']} · 单击使用默认工具，双击选择组内工具"
+                f"{self.group['name']} · 单击使用当前图标工具，双击选择组内工具"
             )
         self.setChecked(
             any(
@@ -577,6 +586,7 @@ class DMSToolKitWidget(QWidget):
         self.buttons = {button.objectName(): button for button in self.native}
         self.groups = load_groups(self.native)
         self.group_buttons = {}
+        self.display_defaults = {}
         self.popup = None
         self._syncing = False
         self.icon_size = next(
@@ -617,6 +627,7 @@ class DMSToolKitWidget(QWidget):
         self._icon_timer.start()
 
     def _rebuild(self):
+        self.display_defaults.clear()
         for button in self.group_buttons.values():
             self.group_layout.removeWidget(button)
             button.setParent(None)
@@ -656,16 +667,21 @@ class DMSToolKitWidget(QWidget):
         activate_native(native)
         self.sync_states()
 
-    def choose_tool(self, tool_id):
-        """Activate a popup tool without changing the layout.
+    def choose_tool(self, group, tool_id):
+        """Activate a picker tool and update this window's group icon.
 
-        The rail stays a global, stable layout. Group defaults are edited only
-        in DMS UI → Settings → Toolbar, so choosing a subtool never rewrites
-        ``kritarc`` or changes the group icon for some documents.
+        This is a runtime display change only: the default saved in
+        ``kritarc`` is edited exclusively in DMS UI → Settings → Toolbar, so a
+        new canvas still opens with the configured group icons.
         """
         native = self.buttons.get(tool_id)
-        if native is None or not native.isEnabled():
+        if (
+            native is None
+            or not native.isEnabled()
+            or tool_id not in group.get("tools", [])
+        ):
             return
+        self.display_defaults[group["id"]] = tool_id
         self._close_popup()
         self.activate_tool(native)
 
