@@ -1,64 +1,66 @@
 # DMS Modern UI for Krita
 
-用于配合 dank material shell + niri 环境下动态配色的一套 krita UI 插件。
+English | [简体中文](README.zh-CN.md)
 
-主要作用是修改 krita 的 UI 样式：圆角、现代化、鼠标悬停高亮等。
+A Krita UI plugin for dynamic theming in a **dank material shell + niri** environment.
 
-拥有读取主题色彩的功能，配合 dank shell（mutagen）主题风味最佳。
+Its main job is to restyle Krita's UI: rounded corners, a modern look, hover highlights and more.
 
-## 为什么叫 DMS UI
+It can read the theme colors directly, so it works best with a DankMaterialShell (matugen) theme.
 
-项目名里的 **DMS** 指 **DankMaterialShell**，因这个插件全程是在 **niri + DankMaterialShell** 的桌面环境下开发和调整的，目标不是重做 Krita，而是尝试把 Krita 的界面、色彩和交互融入现代 Linux 桌面，让它在日常绘画工作流里不再像一个突兀的旧式应用。
+## Why "DMS UI"
 
-## 起因
+**DMS** stands for **DankMaterialShell**. The whole plugin was developed and tuned in a **niri + DankMaterialShell** setup. The goal is not to rebuild Krita, but to make its interface, colors and interactions fit into a modern Linux desktop, so it no longer feels like a leftover legacy app in a daily painting workflow.
 
-起初在 linux 上使用 krita 作画，发现 UI 在笔记本 + niri + dms 的环境下个人不是很满意。虽然有 Dank Shell 的主题可以让 krita 动态读取电脑壁纸主题色彩，但色彩上统一了，UI 却没有现代化、扁平化。于是基于一种 harmony 的动机，开始对 krita 的 UI 界面进行魔改。
+## Background
 
-我找到了 Style Sheet Loader、Krita-MorandiUI 和 Krita UI Redesign，却发现都不是特别满意：
+When I started painting on Linux with Krita, I was not happy with the UI on a laptop running niri + DMS. Dank Shell themes let Krita pick up the wallpaper colors dynamically, so the colors matched, but the UI itself was neither modern nor flat. So, out of a desire for harmony, I started modding Krita's UI.
 
-- Style Sheet Loader 中可以读取样式，但是在每次启动 krita 都会造成一定延迟，观感不好。
-- Krita UI Redesign 似乎无法在 krita 6.x 上运行。
-- Krita-MorandiUI 中的配色无法实现 niri + dms 的动态读色。
+I looked at Style Sheet Loader, Krita-MorandiUI and Krita UI Redesign, but none of them was quite right:
 
-遂便有了此项目 krita-DMS-UI；我使用了 Deepseek V4.1 Flash 和 MiniMax M4 帮我完成这些。
+- Style Sheet Loader can load styles, but it adds a noticeable delay on every Krita start.
+- Krita UI Redesign does not seem to run on Krita 6.x.
+- Krita-MorandiUI's colors cannot follow niri + DMS dynamically.
 
-> 本人作画环境：Laptop、CachyOS + niri + dms、Krita 6.x、Wacom数位板。
+That is how krita-DMS-UI was born. I used Deepseek V4.1 Flash and MiniMax M4 to help build it.
 
-当前版本：**1.13.2**
+> My painting setup: laptop, CachyOS + niri + DMS, Krita 6.x, Wacom tablet.
 
-## 示例
+Current version: **1.13.2**
 
-主界面：
+## Screenshots
 
-![主界面](krita_dms_ui/assets/examples/main.png)
+Main window:
 
-菜单：
+![Main window](krita_dms_ui/assets/examples/main.png)
 
-![菜单](krita_dms_ui/assets/examples/menu.png)
+Settings:
 
-## 功能
+![Settings](krita_dms_ui/assets/examples/menu.png)
 
-- 全面现代化UI，菜单栏、工具栏、菜单、标签页、面板、输入框、滚动条统一圆角。
-- 跟随 matugen / DankMaterialShell，动态配色支持，当然你需要选择matugen主题。
-- 热重载配色，不用重启 Krita。
-- 在上方添加了DMS UI工具箱，可以细调左侧工具栏，将其分组拆分，完全自定义不再臃肿。
-- 动态化缩放的浮动提示。
+## Features
 
-## UI 样式地图
+- A fully modern UI: menu bar, toolbars, menus, tabs, panels, input fields and scrollbars all share rounded corners.
+- Dynamic colors that follow matugen / DankMaterialShell (you need to pick a matugen theme).
+- Hot-reload theme colors without restarting Krita.
+- A DMS UI toolbox entry above lets you fine-tune the left toolbox, split it into groups and fully customize it, so the column is no longer crowded.
+- Floating zoom HUD with animated transitions.
 
-各界面哪些由 DMS UI 覆盖、哪些保留 Krita/Qt 原生绘制与行为，见 [UI_STYLE_GUIDE.md](UI_STYLE_GUIDE.md)。
+## UI style map
 
-## 安装
+See [UI_STYLE_GUIDE.md](UI_STYLE_GUIDE.md) for which parts of each window are drawn by DMS UI and which keep native Krita/Qt rendering and behavior.
 
-把 `krita_dms_ui/` 和 `krita_dms_ui.desktop` 放进 Krita 的 `pykrita/` 目录：
+## Installation
 
-| 平台 | 路径 |
+Copy `krita_dms_ui/` and `krita_dms_ui.desktop` into Krita's `pykrita/` directory:
+
+| Platform | Path |
 | :--- | :--- |
 | Linux | `~/.local/share/krita/pykrita/` |
 | Windows | `%APPDATA%\krita\pykrita\` |
 | macOS | `~/Library/Application Support/Krita/pykrita/` |
 
-Linux 从源码安装可以直接软链接：
+On Linux you can symlink directly from a source checkout:
 
 ```bash
 git clone https://github.com/NoDoFes/Krita-DMS-UI.git
@@ -68,35 +70,35 @@ ln -sfn "$PWD/krita_dms_ui" ~/.local/share/krita/pykrita/krita_dms_ui
 ln -sfn "$PWD/krita_dms_ui.desktop" ~/.local/share/krita/pykrita/krita_dms_ui.desktop
 ```
 
-然后打开 **设置 → 配置 Krita → Python 插件管理器**，勾选 **DMS Modern UI**，重启 Krita。
+Then open **Settings → Configure Krita → Python Plugin Manager**, enable **DMS Modern UI**, and restart Krita.
 
-## 使用
+## Usage
 
-点击菜单栏最右侧的 **DMS UI** 会直接打开单页设置窗口，界面和工具栏设置集中在一起：
+Clicking **DMS UI** at the far right of the menu bar opens the single-page settings window directly; interface and toolbar settings live together:
 
-- **界面**：显示 / 隐藏顶部菜单；隐藏菜单栏快捷键提示；开关菜单 / 下拉列表动画。
-- **工具栏**：调整分组栏宽度；开关 DMS ToolKit；分组编辑器支持新建、删除、上移 / 下移分组，增删组内工具、指定默认工具，并以任意工具为底子创建分组。左侧栏单击使用默认工具，双击打开该组的纯图标紧凑工具选择窗口；选择工具会更新当前窗口的分组图标，但不会保存为新的默认值，保存的分组调整统一在设置页完成。分组栏会随 docker 的竖排/横排位置自动改变列数和行数；双击空白处可浮动 / 停靠。
+- **Interface**: show / hide top-level menus; hide menu shortcut hints; toggle menu and dropdown animations.
+- **Toolbox**: adjust the group bar width; enable or disable DMS ToolKit. The group editor supports creating, deleting and reordering groups, adding and removing tools, choosing a default tool, and creating a group from any tool. Single-click uses the group's default tool; double-click opens a compact icon-only tool picker. Picking a tool updates the group icon in the current window but is not saved as the new default — saved group changes are made on the settings page. The group bar reflows its columns and rows depending on whether the docker is vertical or horizontal; double-click empty space to float or dock it.
 
-窗口底部的「恢复默认值」会同时恢复界面和工具栏的默认值；点「确定」后统一写入 `kritarc` 并应用到所有窗口，点「取消」不保存。
+The **Restore Defaults** button at the bottom resets both interface and toolbox defaults. **OK** writes everything to `kritarc` and applies it to all windows; **Cancel** discards the changes.
 
-换壁纸后颜色会自动刷新，不需要手动重载。
+Colors refresh automatically after changing the wallpaper, with no manual reload needed.
 
-## 已知问题
+## Known issues
 
-- 主要是在 Krita 6.x / Linux 上试的，Krita 5 没充分测试。
-- 不要和 Krita-MorandiUI、Style Sheet Loader 等 UI 插件同时开。
-- 有些 Krita 自己画的控件改不到，只能单独补（比如调整透明度和笔刷大小的箭头，用的是自己做的 SVG）。
-- 热重载后颜色和 QSS 会立刻变，但部分 KDE 图标可能要重启 Krita。
+- Mostly tested on Krita 6.x / Linux; Krita 5 is not thoroughly tested.
+- Do not enable it together with other UI plugins such as Krita-MorandiUI or Style Sheet Loader.
+- Some widgets drawn by Krita itself can only be patched individually (for example, the arrows for opacity and brush size use custom SVGs).
+- After a hot reload, colors and QSS update immediately, but some KDE icons may need a Krita restart.
 
-## 来源与许可
+## Credits and license
 
-- 本项目：[Krita-DMS-UI](https://github.com/NoDoFes/Krita-DMS-UI)
-- 基于：[Krita-MorandiUI](https://github.com/LanRhyme/Krita-MorandiUI)
-- MorandiUI 基于 2020 年的 **Krita UI Redesign**
-  - 原作者：Kapyia、Pedro Reis
+- This project: [Krita-DMS-UI](https://github.com/NoDoFes/Krita-DMS-UI)
+- Based on: [Krita-MorandiUI](https://github.com/LanRhyme/Krita-MorandiUI)
+- MorandiUI is based on **Krita UI Redesign** from 2020
+  - Authors: Kapyia, Pedro Reis
   - Copyright (C) 2020
   - GNU General Public License v3
 
-- 工具箱分组与双击展开子工具的交互参考了 [scottpetrovic/krita-toolbox](https://github.com/scottpetrovic/krita-toolbox)，其上游是 [tubaca/ToolKit](https://github.com/tubaca/ToolKit)。
+- The toolbox grouping and double-click tool picker interaction are inspired by [scottpetrovic/krita-toolbox](https://github.com/scottpetrovic/krita-toolbox), which in turn builds on [tubaca/ToolKit](https://github.com/tubaca/ToolKit).
 
-本项目也按 **GPL-3.0** 分发，见 [LICENSE](LICENSE)。本项目的实现离不开上面的项目作者，对他们实际感谢。
+This project is also distributed under **GPL-3.0**, see [LICENSE](LICENSE). It would not exist without the projects above; I am sincerely grateful to their authors.
