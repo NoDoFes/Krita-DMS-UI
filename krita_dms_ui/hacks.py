@@ -30,9 +30,11 @@ from .qt_compat import (
     END_OF_BLOCK,
     FONT_SPACING,
     FRAMELESS_WINDOW_HINT,
+    HEADER_STRETCH,
     HLINE,
     ITEM_USER_ROLE,
     KEEP_ANCHOR,
+    LAYOUT_REQUEST_EVENT,
     LINE_HEIGHT_PROPORTIONAL,
     MOUSE_BUTTON_DBLCLICK_EVENT,
     NO_BRUSH,
@@ -73,6 +75,7 @@ from .qt_compat import (
     QFontMetrics,
     QFontMetricsF,
     QFrame,
+    QHeaderView,
     QLabel,
     QListView,
     QListWidget,
@@ -916,6 +919,34 @@ def _layer_editor_padding():
     return max(20, size + 25)
 
 
+def _hide_layer_selection_column(view):
+    """隐藏图层选择复选框列，但不修改 Krita 的 useLayerSelectionCheckbox。
+
+    NodeView 在配置开启时会按选中列宽度计算名称列，并在配置变化时重新
+    显示该列；所以这里同时把名称列设为 Stretch，隐藏后不会留下右侧空白。
+    """
+    header = view.header()
+    if header is None:
+        return
+
+    if not header.property("dmsLayerSelectionSignal"):
+        header.setProperty("dmsLayerSelectionSignal", True)
+        # Krita 的 header 是隐藏的，收不到 Show/LayoutRequest；配置变化后
+        # updateSelectedCheckboxColumn() 会调用 resizeSection()，借此再隐藏。
+        header.sectionResized.connect(
+            lambda *_args: _hide_layer_selection_column(view)
+        )
+
+    try:
+        if not header.isSectionHidden(2):
+            header.hideSection(2)
+        if header.sectionResizeMode(0) != HEADER_STRETCH:
+            header.setSectionResizeMode(0, HEADER_STRETCH)
+    except (AttributeError, RuntimeError):
+        # NodeView / header 正在销毁时忽略。
+        pass
+
+
 def patch_layer_editor(qwin, colors):
     """让图层重命名编辑器和原图层名对齐，并装上引导线覆盖层。
 
@@ -944,6 +975,7 @@ def patch_layer_editor(qwin, colors):
         if view.styleSheet() != qss:
             view.setStyleSheet(qss)
         _ensure_branch_overlay(view)
+        _hide_layer_selection_column(view)
 
 
 def patch_angle_spinbox(qwin):
@@ -1588,6 +1620,23 @@ class MenuFilter(QObject):
 
     def eventFilter(self, obj, event):
         etype = event.type()
+
+        if etype in (LAYOUT_REQUEST_EVENT, RESIZE_EVENT, SHOW_EVENT) and obj.inherits(
+            "NodeView"
+        ):
+            # Krita 的 NodeView 会把 header 隐藏，header 自身收不到重新显示
+            # 选中列后的布局事件；配置变化最终会触发 NodeView 的
+            # LayoutRequest，在那里再隐藏一次。
+            _hide_layer_selection_column(obj)
+            return False
+
+        if etype in (LAYOUT_REQUEST_EVENT, RESIZE_EVENT, SHOW_EVENT) and isinstance(
+            obj, QHeaderView
+        ):
+            parent = obj.parentWidget()
+            if parent is not None and parent.inherits("NodeView"):
+                _hide_layer_selection_column(parent)
+            return False
 
         if etype == MOUSE_BUTTON_DBLCLICK_EVENT and isinstance(obj, QTabBar):
             if toggle_dock_from_tab(obj, event):

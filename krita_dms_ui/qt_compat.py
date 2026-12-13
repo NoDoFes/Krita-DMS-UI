@@ -61,6 +61,7 @@ try:
         QGraphicsOpacityEffect,
         QGridLayout,
         QHBoxLayout,
+        QHeaderView,
         QInputDialog,
         QLabel,
         QLineEdit,
@@ -142,6 +143,7 @@ except ImportError:
         QGraphicsOpacityEffect,
         QGridLayout,
         QHBoxLayout,
+        QHeaderView,
         QInputDialog,
         QLabel,
         QLineEdit,
@@ -256,6 +258,9 @@ PIXEL_METRIC = QStyle.PixelMetric if IS_QT6 else QStyle
 PRIMITIVE_ELEMENT = QStyle.PrimitiveElement if IS_QT6 else QStyle
 STATE_FLAG = QStyle.StateFlag if IS_QT6 else QStyle
 ITEM_USER_ROLE = Qt.ItemDataRole.UserRole if IS_QT6 else Qt.UserRole
+HEADER_STRETCH = (
+    QHeaderView.ResizeMode.Stretch if IS_QT6 else QHeaderView.Stretch
+)
 NO_FRAME = QFrame.Shape.NoFrame if IS_QT6 else QFrame.NoFrame
 HLINE = QFrame.Shape.HLine if IS_QT6 else QFrame.HLine
 REGION_ELLIPSE = QRegion.RegionType.Ellipse if IS_QT6 else QRegion.Ellipse
