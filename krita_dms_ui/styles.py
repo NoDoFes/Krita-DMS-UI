@@ -189,9 +189,14 @@ KisCategorizedListView::item:disabled {
 }
 
 /* ====== 图层行：各列拼接成整行，不使用圆角 ====== */
+/* 去掉通用的 2px 上下外边距，让悬停 / 选中云母都铺满整行高度，
+   行距也更接近 Krita 原生的连续列表。 */
 NodeView::item,
 NodeView::item:hover:!selected,
-NodeView::item:selected { border-radius: 0px; }
+NodeView::item:selected {
+    border-radius: 0px;
+    margin: 0px;
+}
 
 /* ====== 表头 / 表格 ====== */
 QTableView, QTableWidget { background-color: {{BG}}; border: none; gridline-color: {{BORDER}}; }
