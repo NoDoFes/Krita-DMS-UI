@@ -1633,7 +1633,11 @@ class MenuFilter(QObject):
                     _apply_preset_view(obj, colors)
             return False
 
-        if etype in (POLISH_EVENT, SHOW_EVENT) and _is_qtip_label(obj):
+        if etype in (POLISH_EVENT, SHOW_EVENT, PAINT_EVENT) and _is_qtip_label(
+            obj
+        ):
+            if etype == PAINT_EVENT:
+                return self._paint_qtip_label(obj)
             _style_qtip_label(obj)
             return False
 
@@ -1811,6 +1815,34 @@ class MenuFilter(QObject):
             return True
         finally:
             tooltip.setProperty(_ITEM_TOOLTIP_PAINTING, False)
+
+    def _paint_qtip_label(self, label):
+        """普通 QToolTip：透明窗口下自绘不透明圆角面板，QLabel 继续画文字。"""
+        if self.colors_provider is None:
+            return False
+
+        colors = self.colors_provider()
+        if colors is None:
+            return False
+
+        painter = QPainter(label)
+        if not painter.isActive():
+            return False
+
+        rect = QRectF(label.rect())
+        panel = rect.adjusted(0.5, 0.5, -0.5, -0.5)
+        radius = float(_ITEM_TOOLTIP_RADIUS)
+        painter.setRenderHint(ANTIALIASING, True)
+
+        painter.setPen(NO_PEN)
+        painter.setBrush(QColor(colors["SURFACE_CONTAINER_HIGHEST"]))
+        painter.drawRoundedRect(panel, radius, radius)
+
+        painter.setPen(QPen(QColor(colors["BORDER"]), 1.0))
+        painter.setBrush(NO_BRUSH)
+        painter.drawRoundedRect(panel, radius, radius)
+        painter.end()
+        return False
 
     def _style_composite_popup(self, popup):
         if self.colors_provider is None:
