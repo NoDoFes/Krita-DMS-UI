@@ -8,6 +8,7 @@ token 渲染成真实文件，再由 QSS 用 ``image: url(...)`` 引用。
 用户缓存目录，颜色没变时不会重复写盘。
 """
 
+import hashlib
 import os
 import time
 from pathlib import Path
@@ -47,7 +48,14 @@ def _safe_color(value):
 
 def _write_icon(template_name, color):
     """渲染单个图标，返回路径；失败返回 None（QSS 会退回不显示）。"""
-    path = _CACHE_DIR / f"{template_name}-{color[1:].lower()}.svg"
+    try:
+        template = (_TEMPLATE_DIR / f"{template_name}.svg").read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+    # 模板内容参与缓存名：改了 SVG 后旧缓存不会被继续复用。
+    digest = hashlib.sha1(template.encode("utf-8")).hexdigest()[:10]
+    path = _CACHE_DIR / f"{template_name}-{digest}-{color[1:].lower()}.svg"
     if path.exists():
         return path
 
@@ -55,7 +63,6 @@ def _write_icon(template_name, color):
     # 直接 write_text 会让对方读到写了一半的 SVG。
     temp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
-        template = (_TEMPLATE_DIR / f"{template_name}.svg").read_text(encoding="utf-8")
         _CACHE_DIR.mkdir(parents=True, exist_ok=True)
         temp.write_text(template.replace("{{COLOR}}", color), encoding="utf-8")
         os.replace(temp, path)

@@ -1,5 +1,10 @@
 # 更新记录
 
+## v1.13.6 - 2026-12-13
+- SpinBox / DoubleSpinBox 的上下箭头由 chevron 折线改为实心三角形，9px 下更清晰。
+- SVG 图标缓存名加入模板内容哈希，模板更新后旧缓存不会再被复用。
+- 版本号与 README / README.zh-CN / CHANGELOG / `__init__.py` / manual 同步到 1.13.6。
+
 ## v1.13.5 - 2026-12-13
 - 收窄 QSpinBox / QDoubleSpinBox 右侧上下按钮条：按钮宽度从 16px 改为 13px，输入框右侧留出更宽松的空间。
 - 上下箭头保持 9px，按钮变小后图标仍然清晰可辨；仅调整视觉尺寸，不改变原生步进行为。
