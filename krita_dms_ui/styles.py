@@ -141,6 +141,22 @@ KisShortcutsEditor QTreeView::item:hover {
     color: {{TEXT}};
 }
 
+/* 画布快捷键：沿用键盘快捷键页面的连续行样式。
+   KisInputConfigurationPageItem 内部的 shortcutsView 是三列 QTreeView，
+   去掉圆角和通用上下 margin，避免悬停时出现独立的圆角块。 */
+KisInputConfigurationPageItem QTreeView::item {
+    border-radius: 0px;
+    margin: 0px;
+}
+KisInputConfigurationPageItem QTreeView::item:selected {
+    background-color: transparent;
+    color: {{TEXT}};
+}
+KisInputConfigurationPageItem QTreeView::item:hover {
+    background-color: {{HOVER_BG}};
+    color: {{TEXT}};
+}
+
 /* ====== 分隔线 ======
    Krita / KDE 的 KSeparator 与 Designer「Line」都是 QFrame 的 HLine / VLine，
    默认用调色板亮色描边，深色主题下就是一条白线。统一去掉，布局位置保留。 */

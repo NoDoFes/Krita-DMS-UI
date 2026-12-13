@@ -23,6 +23,10 @@ GENERIC_ITEM = "QTreeView::item"
 SELECTED = f"{ITEM}:selected"
 HOVER = f"{ITEM}:hover"
 
+CANVAS_ITEM = "KisInputConfigurationPageItem QTreeView::item"
+CANVAS_SELECTED = f"{CANVAS_ITEM}:selected"
+CANVAS_HOVER = f"{CANVAS_ITEM}:hover"
+
 
 def load_qss() -> str:
     """Read MODERN_QSS without importing the Krita-dependent package."""
@@ -105,6 +109,22 @@ class ShortcutEditorQssTests(unittest.TestCase):
         self.assertEqual(effective.get("border-radius"), "0px")
         self.assertEqual(effective.get("margin"), "0px")
         self.assertEqual(effective.get("padding"), "8px 6px")
+
+    def test_canvas_shortcut_rows_match_shortcut_editor(self) -> None:
+        generic = declarations(rule_body(self.qss, GENERIC_ITEM))
+        specific = declarations(rule_body(self.qss, CANVAS_ITEM))
+        effective = {**generic, **specific}
+        self.assertEqual(effective.get("border-radius"), "0px")
+        self.assertEqual(effective.get("margin"), "0px")
+        self.assertEqual(effective.get("padding"), "8px 6px")
+
+        selected = declarations(rule_body(self.qss, CANVAS_SELECTED))
+        background = selected.get("background-color", selected.get("background", ""))
+        self.assertEqual(background.lower(), "transparent")
+
+        hover = declarations(rule_body(self.qss, CANVAS_HOVER))
+        background = hover.get("background-color", hover.get("background", ""))
+        self.assertEqual(background, "{{HOVER_BG}}")
 
 
 if __name__ == "__main__":
