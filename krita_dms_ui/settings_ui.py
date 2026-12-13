@@ -12,6 +12,7 @@ from krita import Krita
 SETTINGS_GROUP = "DMS_UI"
 SETTING_HIDE_SHORTCUTS = "hide_menu_shortcuts"
 SETTING_MENU_ANIMATION = "menu_animation"
+SETTING_COMPAT_MODE = "compat_mode"
 SETTING_TOOLBOX_WIDTH = "toolbox_width"
 SETTING_TOOLKIT_ENABLED = "toolkit_enabled"
 SETTING_TOOLKIT_LAYOUT = "toolkit_layout"

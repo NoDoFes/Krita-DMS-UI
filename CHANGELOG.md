@@ -1,5 +1,26 @@
 # 更新记录
 
+## v1.14.0 - 2026-12-13
+- Qt 绑定按 `sys.modules` 中 Krita 已加载的版本选择，不再先尝试 PyQt6；避免 Krita 5 + PyQt6 共存环境混用两套绑定。
+- 新增 `theme_paths.py`：优先用 Krita API 和 `QStandardPaths` 定位 `kritarc` 与 `color-schemes`，Linux 安装目录只作只读兜底。
+- 颜色方案热重载只监听用户可写目录；找不到 KDE/Krita 配色来源时 `ThemeWatcher` 明确 no-op，不再建立空监听。
+- 新增 `platform_profile.py`：统一判断系统、桌面、Wayland/X11、macOS 原生菜单栏和 Windows DWM 合成状态。
+- 菜单圆角 chrome 与淡出动画按平台能力启用：macOS 原生菜单栏直接跳过，Windows 无 DWM 合成时保持原生菜单，避免黑角与残影。
+- 新增 `patch_registry.py`：每个窗口补丁独立 try/except，单个补丁失败不影响后续补丁。
+- 设置页新增「兼容模式」：关闭依赖 Krita 私有控件类的补丁，保留全局 QSS 与调色板。
+- 新增平台能力、补丁注册表测试；`ruff` 与 13 个单元测试通过。
+- 版本号与 README / README.zh-CN / CHANGELOG / `__init__.py` / manual 同步到 1.14.0。
+
+## v1.13.8 - 2026-12-13
+- 欢迎页「最近图像」改为固定的 200px 圆角卡片：缩略图统一圆角裁切并加 1px 细描边，卡片之间保留 8px 间距，外层保留 12px 内边距。
+- 去掉文件名胶囊：名称直接写在卡片云母底上，过长名称中间省略；卡片只包住缩略图与名称，不再向外溢出。
+- 云母底以低透明度覆盖在缩略图上；鼠标悬浮时整张卡片叠加与列表行一致的泛白状态层。
+- 去掉「最近图像」文件名继承自 Krita `.ui` 的下划线，列表背景与行内边距一并清空。
+- 资讯栏恢复 Krita 原版做法：对新闻区的 `QScrollArea` 显式设置 `ScrollBarAlwaysOff`，不再出现横向滚动条。
+- 修正欢迎页最近图像列表按 `QListWidget` 查找的问题：Krita 6 中该控件是 `QListView`，此前局部样式实际未生效。
+- 最近图像外层保留 1px 细描边 + 16px 圆角，但不再填充大块云母底；云母底收回到每张卡片内部。
+- 版本号与 README / README.zh-CN / CHANGELOG / `__init__.py` / manual 同步到 1.13.8。
+
 ## v1.13.7 - 2026-12-13
 - 图层行去掉通用的 2px 上下外边距，悬停 / 选中云母统一铺满整行高度，行距更接近 Krita 原生的连续列表。
 - 「配置 Krita → 快捷键」表格去掉单元格上下外边距，行距接近 Krita 原生连续列表；保留方形单元格和真正的悬停高亮。

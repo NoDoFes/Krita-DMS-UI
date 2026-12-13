@@ -30,6 +30,7 @@ from .qt_compat import (
 from .settings_ui import (
     DEFAULT_TOOLBOX_WIDTH,
     MENU_NAMES,
+    SETTING_COMPAT_MODE,
     SETTING_HIDE_SHORTCUTS,
     SETTING_MENU_ANIMATION,
     SETTING_TOOLBOX_WIDTH,
@@ -265,6 +266,16 @@ class DMSSettingsDialog(QDialog):
             read_bool_setting(SETTING_MENU_ANIMATION, default=True)
         )
         layout.addWidget(self._animation_box)
+
+        self._compat_box = QCheckBox("兼容模式")
+        self._compat_box.setToolTip(
+            "关闭依赖 Krita 私有控件类的补丁，保留全局 QSS 和调色板；"
+            "在非 KDE 桌面或遇到兼容问题时启用。"
+        )
+        self._compat_box.setChecked(
+            read_bool_setting(SETTING_COMPAT_MODE, default=False)
+        )
+        layout.addWidget(self._compat_box)
 
         return card
 
@@ -784,6 +795,7 @@ class DMSSettingsDialog(QDialog):
             box.setChecked(True)
         self._shortcut_box.setChecked(True)
         self._animation_box.setChecked(True)
+        self._compat_box.setChecked(False)
         self._width_spin.setValue(DEFAULT_TOOLBOX_WIDTH)
         self._toolkit_box.setChecked(True)
         if self._tool_buttons:
@@ -808,6 +820,7 @@ class DMSSettingsDialog(QDialog):
             write_bool_setting(f"show_{menu_name}", box.isChecked())
         write_bool_setting(SETTING_HIDE_SHORTCUTS, self._shortcut_box.isChecked())
         write_bool_setting(SETTING_MENU_ANIMATION, self._animation_box.isChecked())
+        write_bool_setting(SETTING_COMPAT_MODE, self._compat_box.isChecked())
 
         # 到这里设置已经落盘。后面每一步「应用」都可能因为窗口正在销毁、
         # docker 被重建或按钮已删除而抛错；不能让对话框卡在「已保存但没关闭」
@@ -831,10 +844,20 @@ class DMSSettingsDialog(QDialog):
             except Exception as error:  # noqa: BLE001
                 print(f"[DMS UI] 应用工具栏设置失败：{error}")
 
+        compat = getattr(self.extension, "apply_compatibility_mode", None)
+        if compat is not None:
+            try:
+                compat()
+            except Exception as error:  # noqa: BLE001
+                print(f"[DMS UI] 应用兼容模式失败：{error}")
+
         animator = getattr(self.extension, "menu_animator", None)
         if animator is not None:
             try:
-                animator.set_enabled(self._animation_box.isChecked())
+                animator.set_enabled(
+                    self._animation_box.isChecked()
+                    and not self._compat_box.isChecked()
+                )
             except Exception as error:  # noqa: BLE001
                 print(f"[DMS UI] 应用动画设置失败：{error}")
 

@@ -7,7 +7,46 @@ Krita 5 使用 PyQt5（类属性枚举，如 ``QEvent.Polish``）。
 PyQt5 下访问 ``QEvent.Type`` 之类的 AttributeError。
 """
 
-try:
+import sys
+
+
+def _detect_qt_binding():
+    """选择 Krita 已经加载的绑定，而不是盲猜 PyQt6。
+
+    ``krita`` 在插件模块之前导入，进程里正确的 Qt 绑定此时已经在
+    ``sys.modules``。如果先尝试另一个版本，Krita 5 + PyQt6 共存环境
+    会混用两套绑定并崩溃。
+    """
+    loaded5 = "PyQt5.QtCore" in sys.modules
+    loaded6 = "PyQt6.QtCore" in sys.modules
+    if loaded5 and not loaded6:
+        return "PyQt5"
+    if loaded6 and not loaded5:
+        return "PyQt6"
+    if loaded6:
+        # 两个都被别的插件加载时优先 Krita 6 的 PyQt6。
+        return "PyQt6"
+    if loaded5:
+        return "PyQt5"
+
+    # 某些启动顺序下只加载了顶层包；退回按顶层包名判断。
+    if "PyQt5" in sys.modules and "PyQt6" not in sys.modules:
+        return "PyQt5"
+    if "PyQt6" in sys.modules:
+        return "PyQt6"
+    if "PyQt5" in sys.modules:
+        return "PyQt5"
+
+    try:
+        import PyQt6  # noqa: F401
+    except ImportError:
+        return "PyQt5"
+    return "PyQt6"
+
+
+_QT_BINDING = _detect_qt_binding()
+
+if _QT_BINDING == "PyQt6":
     from PyQt6.QtCore import (
         QEasingCurve,
         QEvent,
@@ -39,6 +78,7 @@ try:
         QPainterPath,
         QPalette,
         QPen,
+        QPixmap,
         QRegion,
         QTextBlockFormat,
         QTextCharFormat,
@@ -89,7 +129,7 @@ try:
     )
 
     IS_QT6 = True
-except ImportError:
+else:
     from PyQt5.QtCore import (
         QEasingCurve,
         QEvent,
@@ -121,6 +161,7 @@ except ImportError:
         QPainterPath,
         QPalette,
         QPen,
+        QPixmap,
         QRegion,
         QTextBlockFormat,
         QTextCharFormat,
@@ -258,6 +299,9 @@ PIXEL_METRIC = QStyle.PixelMetric if IS_QT6 else QStyle
 PRIMITIVE_ELEMENT = QStyle.PrimitiveElement if IS_QT6 else QStyle
 STATE_FLAG = QStyle.StateFlag if IS_QT6 else QStyle
 ITEM_USER_ROLE = Qt.ItemDataRole.UserRole if IS_QT6 else Qt.UserRole
+DISPLAY_ROLE = Qt.ItemDataRole.DisplayRole if IS_QT6 else Qt.DisplayRole
+DECORATION_ROLE = Qt.ItemDataRole.DecorationRole if IS_QT6 else Qt.DecorationRole
+ELIDE_MIDDLE = Qt.TextElideMode.ElideMiddle if IS_QT6 else Qt.ElideMiddle
 HEADER_STRETCH = (
     QHeaderView.ResizeMode.Stretch if IS_QT6 else QHeaderView.Stretch
 )
@@ -323,7 +367,7 @@ SIZE_POLICY_IGNORED = SIZE_POLICY.Ignored
 SIZE_POLICY_PREFERRED = SIZE_POLICY.Preferred
 
 # ---- sip：判断 C++ 对象是否已被 Qt 销毁（样式被 Krita 换掉时用） ----
-try:
+if IS_QT6:
     from PyQt6 import sip
-except ImportError:
+else:
     from PyQt5 import sip

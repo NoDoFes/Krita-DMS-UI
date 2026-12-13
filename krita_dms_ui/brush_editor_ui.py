@@ -33,7 +33,7 @@ _SELECTED = STATE_FLAG.State_Selected
 _HOVER = STATE_FLAG.State_MouseOver
 
 # 混合模式弹窗同样复用 KisCategorizedListView，但那里的 delegate 由
-# hacks.py 的 _CompositeCategoryDelegate 负责。两个补丁不能同时包同一个
+# hacks/ 的 _CompositeCategoryDelegate 负责。两个补丁不能同时包同一个
 # view 的 delegate：每次 POLISH/SHOW 都会互相再包一层，并 deleteLater
 # 掉对方的底层 delegate，绘制时就会访问已删除的 C++ 对象。
 _COMPOSITE_HOST = "KisCompositeOpComboBox"
@@ -48,7 +48,7 @@ def _class_name(widget):
 
 
 def _inside_composite_popup(widget):
-    """view 是否挂在混合模式下拉弹窗里（那条链路归 hacks.py 管）。"""
+    """view 是否挂在混合模式下拉弹窗里（那条链路归 hacks/ 管）。"""
     current = widget
     depth = 0
     while _alive(current) and depth < CHAIN_LIMIT * 4:

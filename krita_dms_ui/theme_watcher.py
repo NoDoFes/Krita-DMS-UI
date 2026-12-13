@@ -14,14 +14,13 @@ from pathlib import Path
 from .qt_compat import (
     COLOR_GROUP,
     COLOR_ROLE,
-    STANDARD_PATH,
     QColor,
     QFileSystemWatcher,
     QObject,
     QPalette,
-    QStandardPaths,
     QTimer,
 )
+from .theme_paths import config_path, hot_reload_roots, scheme_dirs
 
 _DEBOUNCE_MS = 300
 _FALLBACK_WINDOW = QColor("#1e1f24")
@@ -46,27 +45,10 @@ _SIGNATURE_ROLES = (
 # .colors 解析
 # ---------------------------------------------------------------------------
 
-def _config_path():
-    base = QStandardPaths.writableLocation(STANDARD_PATH.GenericConfigLocation)
-    return Path(base or (Path.home() / ".config")) / "kritarc"
-
-
-def _scheme_dirs():
-    """Krita 搜索颜色方案的目录（用户目录优先）。"""
-    dirs = []
-    for base in QStandardPaths.standardLocations(STANDARD_PATH.GenericDataLocation):
-        dirs.append(Path(base) / "color-schemes")
-    dirs.append(Path.home() / ".local/share/krita/color-schemes")
-    dirs.append(Path("/usr/share/krita/color-schemes"))
-
-    seen = set()
-    result = []
-    for directory in dirs:
-        if directory in seen or not directory.is_dir():
-            continue
-        seen.add(directory)
-        result.append(directory)
-    return result
+# 路径解析集中在 theme_paths.py：优先 Krita API，Linux 安装目录只做兜底。
+_config_path = config_path
+_scheme_dirs = scheme_dirs
+_hot_reload_roots = hot_reload_roots
 
 
 def _parse_ini(path):
@@ -322,16 +304,6 @@ def _is_within(path, root):
     return True
 
 
-def _hot_reload_roots():
-    """允许热重载的配色目录；必须与 ``_scheme_dirs()`` 的用户目录一致。"""
-    roots = []
-    base = QStandardPaths.writableLocation(STANDARD_PATH.GenericDataLocation)
-    if base:
-        roots.append(Path(base) / "color-schemes")
-    roots.append(Path.home() / ".local/share/krita/color-schemes")
-    return roots
-
-
 def _is_hot_reload_theme(path):
     """只处理用户目录里生成的配色（matugen/DMS）；内置主题交给 Krita 自己。
 
@@ -389,6 +361,12 @@ class ThemeWatcher(QObject):
         self._watcher.directoryChanged.connect(self._schedule)
         self._last_signature = None
 
+        # 没有 KDE/Krita 配色来源时明确 no-op：Windows/macOS 或纯 Qt
+        # 环境不应该建立一堆空监听，也不应该假装自己能热重载。
+        self.available = self._has_source()
+        if not self.available:
+            return
+
         self._sync_watches()
 
         resolved = self._resolve()
@@ -401,6 +379,16 @@ class ThemeWatcher(QObject):
                 self._apply(path, palette)
 
     # ---- 监听 ----------------------------------------------------------
+
+    @staticmethod
+    def _has_source():
+        """有没有值得监听的 KDE/Krita 配色来源。"""
+        try:
+            if _config_path().is_file():
+                return True
+        except OSError:
+            pass
+        return bool(_scheme_dirs())
 
     def _watch_path(self, path):
         text = str(path)
@@ -462,6 +450,8 @@ class ThemeWatcher(QObject):
 
     def reload(self):
         """防抖结束后调用：颜色没变就不动。"""
+        if not self.available:
+            return
         # 先补齐监听：文件被原子替换后 Qt 已经丢掉路径，即使这次解析不到
         # 主题（例如还在用内置主题），也要保证之后的切换能继续触发。
         self._sync_watches()

@@ -8,12 +8,13 @@ Material You 动效保持同一套节奏（曲线、时长、减少动态效果�
 ``_in_menubar_tree``）：这是最常用的一级导航，淡入会拖慢逐项浏览，
 而且菜单栏菜单本来就是「点击即展开、扫过即切换」的节奏。
 
-本模块不依赖 styles.py / hacks.py，可单独删除而不影响其他功能。
+本模块不依赖 styles.py / hacks/，可单独删除而不影响其他功能。
 """
 
 import json
 from pathlib import Path
 
+from .platform_profile import get_platform_profile
 from .qt_compat import (
     EASING_BEZIER,
     HIDE_EVENT,
@@ -317,9 +318,11 @@ class _MenuFadeOverlay(QWidget):
 class MenuAnimator(QObject):
     """监听菜单弹出，给菜单 / 下拉列表做淡入淡出。"""
 
-    def __init__(self, app):
+    def __init__(self, app, profile=None):
         super().__init__(app)
         self.app = app
+        self._profile = profile or get_platform_profile()
+        self._capable = self._profile.supports_menu_fade
         self._enabled = True
         self._motion = read_motion()
         self._animations = {}
@@ -368,6 +371,8 @@ class MenuAnimator(QObject):
 
     def eventFilter(self, obj, event):
         event_type = event.type()
+        if not self._capable:
+            return False
 
         # QToolTip 的标签是 Qt.ToolTip 类型的 QLabel，做一次短淡入
         if isinstance(obj, QLabel) and obj.windowType() == TOOLTIP_WINDOW:
@@ -440,7 +445,12 @@ class MenuAnimator(QObject):
 
     def _fade_params(self, menu):
         motion = self._motion
-        if not self._enabled or not motion.enabled or motion.popup_duration <= 0:
+        if (
+            not self._capable
+            or not self._enabled
+            or not motion.enabled
+            or motion.popup_duration <= 0
+        ):
             return None
 
         # 顶部菜单栏的下拉树不做淡入：保留「点开即显示」的响应
@@ -495,7 +505,7 @@ class MenuAnimator(QObject):
     def _animate_out(self, menu):
         """菜单隐藏后做淡出；用截图覆盖层是因为 QMenu 已经先被取消映射。"""
         motion = self._motion
-        if not self._enabled or not motion.enabled:
+        if not self._capable or not self._enabled or not motion.enabled:
             return
         # 顶部菜单栏的下拉树没有淡入，也不应该补一层淡出残影
         if _in_menubar_tree(menu):

@@ -26,7 +26,7 @@ That is how krita-DMS-UI was born. I used Deepseek V4.1 Flash and MiniMax M4 to 
 
 > My painting setup: laptop, CachyOS + niri + DMS, Krita 6.x, Wacom tablet.
 
-Current version: **1.13.7**
+Current version: **1.14.0**
 
 ## Screenshots
 
@@ -46,9 +46,9 @@ Settings:
 - A DMS UI toolbox entry above lets you fine-tune the left toolbox, split it into groups and fully customize it, so the column is no longer crowded.
 - Floating zoom HUD with animated transitions.
 
-## UI style map
+## Feature list
 
-See [UI_STYLE_GUIDE.md](UI_STYLE_GUIDE.md) for which parts of each window are drawn by DMS UI and which keep native Krita/Qt rendering and behavior.
+See [UI_STYLE_GUIDE.md](UI_STYLE_GUIDE.md) for the full one-line feature list.
 
 ## Installation
 
@@ -76,7 +76,7 @@ Then open **Settings → Configure Krita → Python Plugin Manager**, enable **D
 
 Clicking **DMS UI** at the far right of the menu bar opens the single-page settings window directly; interface and toolbar settings live together:
 
-- **Interface**: show / hide top-level menus; hide menu shortcut hints; toggle menu and dropdown animations.
+- **Interface**: show / hide top-level menus; hide menu shortcut hints; toggle menu and dropdown animations; enable **Compatibility mode** to disable patches that rely on private Krita widget classes while keeping the global QSS and palette.
 - **Toolbox**: adjust the group bar width; enable or disable DMS ToolKit. The group editor supports creating, deleting and reordering groups, adding and removing tools, choosing a default tool, and creating a group from any tool. Single-click uses the group's default tool; double-click opens a compact icon-only tool picker. Picking a tool updates the group icon in the current window but is not saved as the new default — saved group changes are made on the settings page. The group bar reflows its columns and rows depending on whether the docker is vertical or horizontal; double-click empty space to float or dock it.
 
 The **Restore Defaults** button at the bottom resets both interface and toolbox defaults. **OK** writes everything to `kritarc` and applies it to all windows; **Cancel** discards the changes.
@@ -86,6 +86,7 @@ Colors refresh automatically after changing the wallpaper, with no manual reload
 ## Known issues
 
 - Mostly tested on Krita 6.x / Linux; Krita 5 is not thoroughly tested.
+- On non-KDE desktops, enable **Compatibility mode** if menus show black corners, missing shadows or animation ghosts.
 - Do not enable it together with other UI plugins such as Krita-MorandiUI or Style Sheet Loader.
 - Some widgets drawn by Krita itself can only be patched individually (for example, the arrows for opacity and brush size use custom SVGs).
 - After a hot reload, colors and QSS update immediately, but some KDE icons may need a Krita restart.

@@ -5,12 +5,14 @@
 2. 把调色板（matugen 注入）应用到全局 QSS / QPalette
 3. 调度窗口级补丁（欢迎页、菜单文本、菜单显隐）
 
-具体样式在 ``styles.py``，窗口补丁在 ``hacks.py``，
-设置菜单与持久化在 ``settings_ui.py``，设置窗口在 ``settings_dialog.py``，
-菜单动画在 ``menu_animation.py``，缩放浮层/数字动画在 ``zoom_animator.py``。
+具体样式在 ``styles.py``，主题状态在 ``theme_state.py``，主题路径在
+``theme_paths.py``，平台能力在 ``platform_profile.py``，窗口补丁在 ``hacks/``，
+补丁调度在 ``patch_registry.py``，设置菜单与持久化在 ``settings_ui.py``，
+设置窗口在 ``settings_dialog.py``，菜单动画在 ``menu_animation.py``，
+缩放浮层/数字动画在 ``zoom_animator.py``。
 """
 
-__version__ = "1.13.7"
+__version__ = "1.14.0"
 
 from krita import Extension, Krita
 
@@ -31,9 +33,12 @@ from .hacks import (
 )
 from .icons import prepare_icons
 from .menu_animation import MenuAnimator
-from .qt_compat import COLOR_GROUP, COLOR_ROLE, QApplication, QColor, QTimer, sip
+from .patch_registry import PatchRegistry
+from .platform_profile import PlatformProfile
+from .qt_compat import QApplication, QTimer, sip
 from .settings_ui import (
     DEFAULT_TOOLBOX_WIDTH,
+    SETTING_COMPAT_MODE,
     SETTING_MENU_ANIMATION,
     SETTING_TOOLBOX_WIDTH,
     SETTING_TOOLKIT_ENABLED,
@@ -43,7 +48,8 @@ from .settings_ui import (
     read_int_setting,
     setup_ui_settings,
 )
-from .styles import build_qss, get_theme_colors
+from .styles import build_qss
+from .theme_state import ThemeState
 from .theme_watcher import ThemeWatcher
 from .toolbox_tools import ToolboxToolController, find_toolbox
 from .toolkit_docker import ToolKitController
@@ -59,15 +65,14 @@ class DMSModernUIExtension(Extension):
         self.zoom_filter = None
         self.brush_editor_filter = None
         self.theme_watcher = None
-        # matugen 注入的原始主色；与插件改写后的 Highlight 分开保存
-        self._primary = None
-        self._applied_highlight = None
-        # 语义色缓存：绘制路径会频繁取色，调色板没变就不重算
-        self._colors_cache = None
-        self._colors_cache_key = None
-        # 最近一次写入后的完整调色板签名，用于识别外部重放
-        self._applied_signature = None
-        self._syncing_palette = False
+        # 平台能力检测：菜单 chrome / 淡出是否安全，由这里统一回答。
+        self.platform = PlatformProfile()
+        # 兼容模式关闭 Krita 私有控件补丁，但保留 QSS 和调色板。
+        self.safe_mode = read_bool_setting(SETTING_COMPAT_MODE, default=False)
+        self.patches = PatchRegistry(self.safe_mode)
+        self._register_patches()
+        # 调色板既是主题输入又是插件输出，状态统一交给 ThemeState 保存。
+        self.theme_state = ThemeState(self.app)
         # 每个窗口一个工具箱显隐控制器
         self._toolbox_controllers = []
         # 每个窗口一个 DMS ToolKit 分组工具栏控制器
@@ -106,19 +111,46 @@ class DMSModernUIExtension(Extension):
 
     # ---- 装配 ----------------------------------------------------------
 
+    def _register_patches(self):
+        """补丁注册表：tier 0 纯 Qt，tier 1 依赖 Krita 私有控件。"""
+        patches = self.patches
+        patches.register("ui_settings", 0, setup_ui_settings)
+        patches.register("menu_text", 0, apply_menu_text_settings)
+        patches.register("menu_visibility", 0, apply_menu_visibility_settings)
+        patches.register("menu_animator", 0, self._apply_menu_animator_setting)
+        patches.register("toolbox_settings", 0, self.apply_toolbox_settings)
+        patches.register("toolkit", 0, self.apply_toolkit_mode)
+
+        patches.register("menus", 1, patch_menus)
+        patches.register("popups", 1, patch_popups)
+        patches.register("node_tooltips", 1, patch_node_tooltips)
+        patches.register("welcome", 1, patch_welcome_page)
+        patches.register("presets", 1, patch_preset_views)
+        patches.register("workspace", 1, patch_workspace_chooser)
+        patches.register("angle_spinbox", 1, patch_angle_spinbox)
+        patches.register("dock_titles", 1, patch_dock_titles)
+        patches.register("layers", 1, patch_layer_editor)
+
     def _install_menu_filter(self):
         if self.menu_filter is not None or self.app is None:
             return
-        self.menu_filter = MenuFilter(self.app, self.theme_colors)
+        self.menu_filter = MenuFilter(
+            self.app, self.theme_colors, self.platform, self.safe_mode
+        )
         self.app.installEventFilter(self.menu_filter)
 
     def _install_menu_animator(self):
         if self.menu_animator is not None or self.app is None:
             return
-        self.menu_animator = MenuAnimator(self.app)
-        enabled = read_bool_setting(SETTING_MENU_ANIMATION, default=True)
-        self.menu_animator.set_enabled(enabled)
+        self.menu_animator = MenuAnimator(self.app, self.platform)
+        self._apply_menu_animator_setting()
         self.menu_animator.install()
+
+    def _apply_menu_animator_setting(self, *_):
+        if self.menu_animator is None:
+            return
+        enabled = read_bool_setting(SETTING_MENU_ANIMATION, default=True)
+        self.menu_animator.set_enabled(enabled and not self.safe_mode)
 
     def _install_zoom_filter(self):
         if self.zoom_filter is not None or self.app is None:
@@ -217,45 +249,8 @@ class DMSModernUIExtension(Extension):
     # ---- 主题 ----------------------------------------------------------
 
     def theme_colors(self):
-        """当前调色板对应的语义色：QSS 与窗口补丁共用同一份。
-
-        ``Highlight`` 会被插件改写为 ``primary-container``，所以主色必须
-        来自单独的缓存。只有当调色板被 matugen / Krita 重新注入时
-        （``Highlight`` 不再等于我们上次写入的值），才更新缓存。
-        """
-        if self.app is None:
-            return None
-
-        palette = self.app.palette()
-        raw_highlight = QColor(palette.color(COLOR_ROLE.Highlight))
-        if self._applied_highlight is None or raw_highlight != self._applied_highlight:
-            self._primary = raw_highlight
-
-        # 绘制路径（delegate / tooltip / 缩放浮层）会频繁取色，
-        # 调色板没变就直接复用上一次的结果。
-        key = (self._palette_signature(palette), self._primary.name())
-        if self._colors_cache is None or self._colors_cache_key != key:
-            self._colors_cache = get_theme_colors(
-                palette, COLOR_ROLE, primary=self._primary
-            )
-            self._colors_cache_key = key
-        return dict(self._colors_cache)
-
-    def _palette_signature(self, palette=None):
-        """当前调色板的完整签名。
-
-        必须包含 ``Highlight`` / ``HighlightedText``：Krita 用同一个
-        ``.colors`` 重放主题时，``Window`` / ``WindowText`` / 主色都不会变，
-        只有这两个角色被写回 matugen 原值。旧签名漏掉它们，导致重放被
-        误判成「没有变化」而跳过修复。
-        """
-        palette = palette or self.app.palette()
-        return (
-            palette.color(COLOR_ROLE.Window).name(),
-            palette.color(COLOR_ROLE.WindowText).name(),
-            palette.color(COLOR_ROLE.Highlight).name(),
-            palette.color(COLOR_ROLE.HighlightedText).name(),
-        )
+        """当前调色板对应的语义色（委托给 ``ThemeState``）。"""
+        return self.theme_state.colors()
 
     def apply_global_theme(self):
         """只调一次 setStyleSheet，瞬间生效。"""
@@ -285,55 +280,12 @@ class DMSModernUIExtension(Extension):
         self.sync_palette(colors)
 
     def sync_palette(self, colors):
-        """把选中态同步到 QPalette。
-
-        QSS 只负责画选中背景，文字颜色由 Qt / KDE 的 delegate 自己从
-        调色板读取（例如 KPageListViewDelegate）。所以 ``Highlight`` /
-        ``HighlightedText`` 必须与 QSS 的 ``primary-container`` 配色一致，
-        否则会出现深色文字压在深色背景上。
-
-        两参数版 ``setColor`` 会同时写入 Active / Inactive / Disabled 三组，
-        窗口失焦时也不会退回成另一套颜色。
-        """
-        pal = self.app.palette()
-        changed = False
-
-        desired = (
-            (COLOR_ROLE.Highlight, colors["PRIMARY_CONTAINER"]),
-            (COLOR_ROLE.HighlightedText, colors["ON_PRIMARY_CONTAINER"]),
-        )
-        groups = (
-            COLOR_GROUP.Active,
-            COLOR_GROUP.Inactive,
-            COLOR_GROUP.Disabled,
-        )
-        for role, value in desired:
-            color = QColor(value)
-            if any(pal.color(group, role) != color for group in groups):
-                pal.setColor(role, color)  # 两参数版：一次写入三组
-                changed = True
-
-        # 记录我们写入的 Highlight，供 theme_colors() 区分是否被外部重置
-        self._applied_highlight = QColor(colors["PRIMARY_CONTAINER"])
-
-        # 只保留原生 Disabled 前景：Krita / KColorScheme 已按
-        # [ColorEffects:Disabled] 算好（淡向背景 + 压暗），
-        # 这里再覆盖会把它提亮，和原生禁用态不一致。
-
-        # 只在真正漂移时 setPalette，避免每次窗口创建都触发全局 repolish
-        if changed:
-            self._syncing_palette = True
-            try:
-                self.app.setPalette(pal)
-            finally:
-                self._syncing_palette = False
-
-        # 写入完成后再记录签名，且包含选中态两个角色
-        self._applied_signature = self._palette_signature()
+        """把选中态同步到 QPalette（委托给 ``ThemeState``）。"""
+        self.theme_state.sync_palette(colors)
 
     def _on_app_palette_changed(self, _palette):
         """外部（matugen / Krita）重新注入调色板后，异步对齐一次。"""
-        if not self._syncing_palette:
+        if not self.theme_state.syncing:
             self._refresh_timer.start()
 
     def _resync_if_source_changed(self):
@@ -347,8 +299,17 @@ class DMSModernUIExtension(Extension):
             self._refresh_timer.start()
             return
 
-        if self._palette_signature() != self._applied_signature:
+        if self.theme_state.has_external_change():
             self.refresh_theme()
+
+    def apply_compatibility_mode(self):
+        """设置页保存后重新读取兼容模式，并刷新已注册补丁的开关。"""
+        self.safe_mode = read_bool_setting(SETTING_COMPAT_MODE, default=False)
+        self.patches.set_safe_mode(self.safe_mode)
+        if self.menu_filter is not None:
+            self.menu_filter.set_safe_mode(self.safe_mode)
+        self._apply_menu_animator_setting()
+        self.apply_heavy_hacks()
 
     def refresh_theme(self):
         """重载主题：QSS、调色板、已打开窗口的补丁一次刷新。"""
@@ -364,6 +325,7 @@ class DMSModernUIExtension(Extension):
         # 跟随 DMS 的动效设置（reduceMotion / 时长 / 曲线）
         if self.menu_animator is not None:
             self.menu_animator.refresh_motion()
+        self.patches.run("menu_animator")
 
         # Krita 可能在插件启动之后才套用自己的调色板，这里补一次，
         # 保证选中态文字色不会退回 matugen 的原始 HighlightedText。
@@ -381,27 +343,26 @@ class DMSModernUIExtension(Extension):
             self.brush_editor_filter.refresh()
 
         # 「窗口」菜单等构造期创建的菜单可能错过了 Polish，补一遍圆角窗口属性
-        patch_menus(self.app)
-        patch_popups(self.app)
+        self.patches.run("menus", self.app, self.platform)
+        self.patches.run("popups", self.app)
 
         for win in Krita.instance().windows():
-            qwin = win.qwindow()
-            # 这里挂在 windowCreated 和 1 秒定时器上：单个窗口抛错不能连带
-            # 后面的窗口一起丢掉补丁，也不能让异常逃出 slot。
+            # 注册表会逐项兜底；窗口本身可能已经销毁，qwindow() 也要放在
+            # 这里保护，不能因为一个失效窗口丢掉后面所有窗口的补丁。
             try:
-                # 菜单栏被 Krita 重建后 DMS UI 入口会消失，这里幂等地补一次。
-                setup_ui_settings(win, self)
-                patch_node_tooltips(qwin)
-                patch_welcome_page(qwin, colors)
-                patch_preset_views(qwin, colors)
-                patch_workspace_chooser(qwin, colors)
-                patch_angle_spinbox(qwin)
-                patch_dock_titles(qwin)
-                patch_layer_editor(qwin, colors)
-                apply_menu_text_settings(qwin)
-                apply_menu_visibility_settings(qwin)
-                self.apply_toolbox_settings(qwin)
-                self.apply_toolkit_mode(qwin)
+                qwin = win.qwindow()
+                self.patches.run("ui_settings", win, self)
+                self.patches.run("node_tooltips", qwin)
+                self.patches.run("welcome", qwin, colors)
+                self.patches.run("presets", qwin, colors)
+                self.patches.run("workspace", qwin, colors)
+                self.patches.run("angle_spinbox", qwin)
+                self.patches.run("dock_titles", qwin)
+                self.patches.run("layers", qwin, colors)
+                self.patches.run("menu_text", qwin)
+                self.patches.run("menu_visibility", qwin)
+                self.patches.run("toolbox_settings", qwin)
+                self.patches.run("toolkit", qwin)
             except Exception as error:  # noqa: BLE001 - 补丁失败不应影响 Krita
                 print(f"[DMS UI] 窗口补丁失败：{error}")
 

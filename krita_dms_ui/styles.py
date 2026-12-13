@@ -546,7 +546,7 @@ QListWidget#dmsGroupToolPool::item:selected {
 }
 
 /* ====== 复选框 / 单选按钮 ======
-   指示器由 hacks.py 的 IndicatorStyle（QProxyStyle）自绘：
+   指示器由 hacks/ 的 IndicatorStyle（QProxyStyle）自绘：
    checkbox 画 M3 圆角方形 + 勾号 / 横杠，radio 画圆环 + 圆点。
    QSS 里不能再写 ::indicator 规则，否则会覆盖掉自绘结果。
    这里只保留文字与间距。 */
