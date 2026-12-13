@@ -370,15 +370,15 @@ QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover { background-colo
 /* 上下箭头：SVG 由 icons.py 按主题色渲染，这里只负责尺寸与位置 */
 QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {
     image: {{SPIN_UP_ICON}};
-    width: 7px;
-    height: 7px;
+    width: 9px;
+    height: 9px;
     subcontrol-origin: border;
     subcontrol-position: center;
 }
 QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
     image: {{SPIN_DOWN_ICON}};
-    width: 7px;
-    height: 7px;
+    width: 9px;
+    height: 9px;
     subcontrol-origin: border;
     subcontrol-position: center;
 }
