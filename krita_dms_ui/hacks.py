@@ -919,6 +919,65 @@ def _layer_editor_padding():
     return max(20, size + 25)
 
 
+_node_visibility_delegates = {}
+
+
+class _NodeVisibilitySelectionDelegate(QStyledItemDelegate):
+    """让眼睛列跟随名称列的选中状态绘制。
+
+    Krita 的 ``KisNodeModel::flags()`` 只给名称列 ``ItemIsSelectable``，
+    所以 ``SelectRows`` 实际只会选中名称单元格，眼睛列的
+    ``State_Selected`` 永远是 false。这里只给眼睛列补上这个状态，
+    再交给原来的 ``NodeDelegate`` 绘制，眼睛的点击逻辑不变。
+    """
+
+    def __init__(self, parent, base):
+        super().__init__(parent)
+        self._base = base
+
+    def paint(self, painter, option, index):
+        view = self.parent()
+        selected = False
+        if view is not None and index.column() == 1:
+            selection = view.selectionModel()
+            if selection is not None:
+                name_index = index.sibling(index.row(), 0)
+                selected = selection.isSelected(name_index)
+
+        if selected:
+            selected_option = QStyleOptionViewItem(option)
+            selected_option.state |= STATE_FLAG.State_Selected
+            self._base.paint(painter, selected_option, index)
+        else:
+            self._base.paint(painter, option, index)
+
+    def sizeHint(self, option, index):
+        return self._base.sizeHint(option, index)
+
+    def editorEvent(self, event, model, option, index):
+        return self._base.editorEvent(event, model, option, index)
+
+
+def _install_node_visibility_selection_delegate(view):
+    """给 NodeView 的眼睛列包一层 delegate，避免重复安装。"""
+    key = _object_key(view)
+    delegate = _node_visibility_delegates.get(key)
+    if delegate is not None and sip.isdeleted(delegate):
+        _node_visibility_delegates.pop(key, None)
+        delegate = None
+
+    current = view.itemDelegateForColumn(1)
+    if delegate is None:
+        base = view.itemDelegate()
+        if base is None or sip.isdeleted(base):
+            return
+        delegate = _NodeVisibilitySelectionDelegate(view, base)
+        _node_visibility_delegates[key] = delegate
+
+    if current is not delegate:
+        view.setItemDelegateForColumn(1, delegate)
+
+
 def _hide_layer_selection_column(view):
     """隐藏图层选择复选框列，但不修改 Krita 的 useLayerSelectionCheckbox。
 
@@ -976,6 +1035,7 @@ def patch_layer_editor(qwin, colors):
             view.setStyleSheet(qss)
         _ensure_branch_overlay(view)
         _hide_layer_selection_column(view)
+        _install_node_visibility_selection_delegate(view)
 
 
 def patch_angle_spinbox(qwin):
