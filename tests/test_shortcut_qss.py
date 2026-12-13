@@ -98,12 +98,12 @@ class ShortcutEditorQssTests(unittest.TestCase):
         # would paint transparent over the hover layer.
         self.assertLess(self.qss.index(SELECTED), self.qss.index(HOVER))
 
-    def test_shortcut_rows_keep_previous_spacing_and_square(self) -> None:
+    def test_shortcut_rows_have_no_vertical_gap_and_square(self) -> None:
         generic = declarations(rule_body(self.qss, GENERIC_ITEM))
         specific = declarations(rule_body(self.qss, ITEM))
         effective = {**generic, **specific}
         self.assertEqual(effective.get("border-radius"), "0px")
-        self.assertEqual(effective.get("margin"), "2px 0px")
+        self.assertEqual(effective.get("margin"), "0px")
         self.assertEqual(effective.get("padding"), "8px 6px")
 
 

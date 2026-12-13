@@ -124,11 +124,13 @@ QTreeView::item:selected, QListView::item:selected, QListWidget::item:selected {
    （图层样式里的「等高线 / 纹理」就是这种行）。 */
 QTreeView::item:disabled, QListView::item:disabled, QListWidget::item:disabled { color: {{TEXT_DISABLED}}; background-color: transparent; }
 
-/* 快捷键编辑器：单元格保持方形，行距沿用通用 item 规则。
+/* 快捷键编辑器：单元格保持方形，并去掉通用的 2px 上下 margin，
+   让行距更接近 Krita 原生的连续列表。
    单击单元格后 Krita 会一直保持 selected，即使鼠标移开；这里不再铺强调色，
    只在真正悬停时显示 HOVER_BG，避免“没有操作却有一块蓝色选中块”。 */
 KisShortcutsEditor QTreeView::item {
     border-radius: 0px;
+    margin: 0px;
 }
 KisShortcutsEditor QTreeView::item:selected {
     background-color: transparent;
