@@ -336,7 +336,7 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, KisDoubleSliderSpinBox, KisSlide
     selection-background-color: {{SELECT_BG}};
     selection-color: {{HIGHLIGHT_TEXT}};
 }
-QSpinBox, QDoubleSpinBox { padding-right: 20px; }
+QSpinBox, QDoubleSpinBox { padding-right: 16px; }
 
 QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QComboBox:hover, KisDoubleSliderSpinBox:hover, KisSliderSpinBox:hover {
     background-color: {{HOVER_BG}};
@@ -355,14 +355,14 @@ QSpinBox QLineEdit, QDoubleSpinBox QLineEdit {
 }
 
 QSpinBox::up-button, QDoubleSpinBox::up-button {
-    subcontrol-origin: border; subcontrol-position: top right; width: 16px;
+    subcontrol-origin: border; subcontrol-position: top right; width: 13px;
     border-top-right-radius: 4px; background-color: {{ITEM_BG}};
-    border-left: 1px solid {{BORDER}}; margin-top: 2px; margin-right: 2px;
+    border-left: 1px solid {{BORDER}}; margin-top: 2px; margin-right: 1px;
 }
 QSpinBox::down-button, QDoubleSpinBox::down-button {
-    subcontrol-origin: border; subcontrol-position: bottom right; width: 16px;
+    subcontrol-origin: border; subcontrol-position: bottom right; width: 13px;
     border-bottom-right-radius: 4px; background-color: {{ITEM_BG}};
-    border-left: 1px solid {{BORDER}}; margin-bottom: 2px; margin-right: 2px;
+    border-left: 1px solid {{BORDER}}; margin-bottom: 2px; margin-right: 1px;
 }
 QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
 QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover { background-color: {{HOVER_BG}}; }
@@ -370,15 +370,15 @@ QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover { background-colo
 /* 上下箭头：SVG 由 icons.py 按主题色渲染，这里只负责尺寸与位置 */
 QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {
     image: {{SPIN_UP_ICON}};
-    width: 9px;
-    height: 9px;
+    width: 7px;
+    height: 7px;
     subcontrol-origin: border;
     subcontrol-position: center;
 }
 QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
     image: {{SPIN_DOWN_ICON}};
-    width: 9px;
-    height: 9px;
+    width: 7px;
+    height: 7px;
     subcontrol-origin: border;
     subcontrol-position: center;
 }
