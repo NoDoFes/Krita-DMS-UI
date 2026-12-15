@@ -12,7 +12,7 @@
 缩放浮层/数字动画在 ``zoom_animator.py``。
 """
 
-__version__ = "1.14.1"
+__version__ = "1.14.2"
 
 from krita import Extension, Krita
 

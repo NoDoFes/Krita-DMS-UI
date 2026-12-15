@@ -1,5 +1,11 @@
 # 更新记录
 
+## v1.14.2 - 2026-12-16
+- 主题热重载切换深色 / 浅色时同步刷新 Krita 图标：在 `setPalette` 前清理 `KisIconUtils` 图标缓存，改色板后调用主窗口 `updateTheme()` 与 `themeChanged()`，修复工具栏和左侧工具箱图标在浅色主题下仍为浅色、几乎不可见的问题。
+- Linux 下只加载当前进程已映射的 `libkritawidgetutils`，稳健解析含空格及 `(deleted)` 的 maps 路径，避免跨 ABI 回退；图标库解析失败时安全降级并允许后续重试。
+- 新增主题图标回归测试：覆盖库解析降级、缓存清理与主窗口刷新顺序、PyQt5/PyQt6 兼容；39 个单元测试通过，并在隔离 Krita 5.3.5（PyQt5）/ Krita 6.0.5（PyQt6）环境验证热切换与重启路径。
+- 版本号与 README / README.zh-CN / CHANGELOG / `__init__.py` / manual 同步到 1.14.2。
+
 ## v1.14.1 - 2026-12-15
 - 工具栏分体按钮统一为 M3 外观：显式接管 `QToolButton::menu-button` 与 `menu-indicator`，用主题色 SVG 箭头替换原生小按钮，修复官方稳定版 Krita（Qt5 Breeze）上的蓝色描边以及 Krita 6 上的原生边框残留。
 - 工具栏不透明度 / 大小等滑块的选择弹窗改为 M3 圆角面板：12px 圆角、`surface-container-high` 底色、细描边与内容留白；`+` 按钮补齐悬停、按下、禁用状态。

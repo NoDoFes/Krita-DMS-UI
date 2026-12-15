@@ -20,6 +20,7 @@ from .qt_compat import (
     QPalette,
     QTimer,
 )
+from .theme_icons import clear_krita_icon_cache, refresh_krita_theme_icons
 from .theme_paths import config_path, hot_reload_roots, scheme_dirs
 
 _DEBOUNCE_MS = 300
@@ -469,5 +470,10 @@ class ThemeWatcher(QObject):
         self._apply(path, palette)
 
     def _apply(self, path, palette):
+        # 与 Krita 原生 ThemeManager::slotChangePalette 保持一致：清图标缓存
+        # 必须在 setPalette 之前，否则 action / 工具栏重新加载时还会命中旧
+        # 主题的 light_ / dark_ 图标；换完调色板再让主窗口刷新动作与工具图标。
+        clear_krita_icon_cache()
         self.app.setProperty("KDE_COLOR_SCHEME_PATH", str(path))
         self.app.setPalette(palette)
+        refresh_krita_theme_icons(self.app)

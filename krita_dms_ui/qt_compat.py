@@ -51,6 +51,7 @@ if _QT_BINDING == "PyQt6":
         QEasingCurve,
         QEvent,
         QFileSystemWatcher,
+        QMetaObject,
         QMimeData,
         QObject,
         QPoint,
@@ -134,6 +135,7 @@ else:
         QEasingCurve,
         QEvent,
         QFileSystemWatcher,
+        QMetaObject,
         QMimeData,
         QObject,
         QPoint,
@@ -219,6 +221,9 @@ else:
 # PyQt5 直接挂在类上（QPalette.Highlight）。
 COLOR_ROLE = QPalette.ColorRole if IS_QT6 else QPalette
 COLOR_GROUP = QPalette.ColorGroup if IS_QT6 else QPalette
+DIRECT_CONNECTION = (
+    Qt.ConnectionType.DirectConnection if IS_QT6 else Qt.DirectConnection
+)
 STANDARD_PATH = QStandardPaths.StandardLocation if IS_QT6 else QStandardPaths
 HORIZONTAL = Qt.Orientation.Horizontal if IS_QT6 else Qt.Horizontal
 DROP_ACTION_MOVE = Qt.DropAction.MoveAction if IS_QT6 else Qt.MoveAction
