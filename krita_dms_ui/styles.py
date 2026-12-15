@@ -58,6 +58,36 @@ QToolBar QToolButton:pressed, QToolBar QToolButton:checked {
     background-color: {{PRIMARY_CONTAINER}};
     color: {{ON_PRIMARY_CONTAINER}};
 }
+/* 分体按钮：主按钮与右侧下拉按钮共用 M3 外观。
+   显式接管 ::menu-button / ::menu-indicator，避免 Qt5 Breeze 的蓝框和
+   Qt6 原生边框在小按钮上残留；箭头用主题色 SVG，和主图标一起换色。 */
+QToolBar QToolButton[popupMode="1"] {
+    padding-right: 18px;
+}
+QToolBar QToolButton[popupMode="1"]::menu-button {
+    background-color: transparent;
+    background-image: {{MENU_DOWN_ICON}};
+    background-position: center;
+    background-repeat: no-repeat;
+    border: none;
+    border-radius: 6px;
+    outline: none;
+    width: 14px;
+}
+QToolBar QToolButton[popupMode="1"]::menu-button:hover {
+    background-color: {{HOVER_BG}};
+}
+QToolBar QToolButton[popupMode="1"]::menu-button:pressed {
+    background-color: {{PRIMARY_CONTAINER}};
+}
+QToolBar QToolButton[popupMode="1"]::menu-button:disabled {
+    background-image: {{MENU_DOWN_DISABLED_ICON}};
+}
+QToolBar QToolButton[popupMode="1"]::menu-indicator {
+    image: none;
+    width: 0px;
+    height: 0px;
+}
 
 /* ====== 弹出菜单 ====== */
 QMenu { background-color: {{SURFACE_CONTAINER_HIGH}}; border: 1px solid {{BORDER}}; border-radius: 8px; padding: 6px; outline: none; }

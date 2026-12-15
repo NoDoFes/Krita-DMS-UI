@@ -1,5 +1,11 @@
 # 更新记录
 
+## v1.14.1 - 2026-12-15
+- 工具栏分体按钮统一为 M3 外观：显式接管 `QToolButton::menu-button` 与 `menu-indicator`，用主题色 SVG 箭头替换原生小按钮，修复官方稳定版 Krita（Qt5 Breeze）上的蓝色描边以及 Krita 6 上的原生边框残留。
+- 工具栏不透明度 / 大小等滑块的选择弹窗改为 M3 圆角面板：12px 圆角、`surface-container-high` 底色、细描边与内容留白；`+` 按钮补齐悬停、按下、禁用状态。
+- 新增工具栏分体按钮与滑块弹窗测试；23 个单元测试通过。
+- 版本号与 README / README.zh-CN / CHANGELOG / `__init__.py` / manual 同步到 1.14.1。
+
 ## v1.14.0 - 2026-12-13
 - Qt 绑定按 `sys.modules` 中 Krita 已加载的版本选择，不再先尝试 PyQt6；避免 Krita 5 + PyQt6 共存环境混用两套绑定。
 - 新增 `theme_paths.py`：优先用 Krita API 和 `QStandardPaths` 定位 `kritarc` 与 `color-schemes`，Linux 安装目录只作只读兜底。

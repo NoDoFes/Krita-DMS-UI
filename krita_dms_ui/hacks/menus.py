@@ -62,6 +62,10 @@ from .presets import (
     _apply_preset_view,
     _is_resource_grid_chooser,
 )
+from .widget_chooser import (
+    _is_widget_chooser_popup,
+    handle_widget_chooser_event,
+)
 from .tooltips import (
     _ITEM_TOOLTIP_PAINTING,
     _ITEM_TOOLTIP_RADIUS,
@@ -305,6 +309,15 @@ class MenuFilter(QObject):
                 return self._paint_qtip_label(obj)
             _style_qtip_label(obj)
             return False
+
+        if private and etype in (
+            POLISH_EVENT,
+            SHOW_EVENT,
+            RESIZE_EVENT,
+            PAINT_EVENT,
+            LAYOUT_REQUEST_EVENT,
+        ) and _is_widget_chooser_popup(obj):
+            return handle_widget_chooser_event(obj, event, self.colors_provider)
 
         if (
             private

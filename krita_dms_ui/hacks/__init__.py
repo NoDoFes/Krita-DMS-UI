@@ -19,12 +19,17 @@ from .node_tooltip import patch_node_tooltips
 from .presets import patch_preset_views
 from .tooltips import patch_popups
 from .welcome import _RecentDocumentsDelegate, patch_welcome_page
+from .widget_chooser import (
+    handle_widget_chooser_event,
+    patch_widget_chooser_popups,
+)
 from .workspace import patch_workspace_chooser
 
 __all__ = [
     "MenuFilter",
     "_RecentDocumentsDelegate",
     "ensure_indicator_style",
+    "handle_widget_chooser_event",
     "inherit_app_palette",
     "patch_angle_spinbox",
     "patch_dock_titles",
@@ -34,5 +39,6 @@ __all__ = [
     "patch_popups",
     "patch_preset_views",
     "patch_welcome_page",
+    "patch_widget_chooser_popups",
     "patch_workspace_chooser",
 ]

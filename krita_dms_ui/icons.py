@@ -31,6 +31,8 @@ _SPECS = {
     "SPIN_DOWN_ICON": ("arrow_down", "TEXT"),
     "SPIN_UP_DISABLED_ICON": ("arrow_up", "TEXT_DISABLED"),
     "SPIN_DOWN_DISABLED_ICON": ("arrow_down", "TEXT_DISABLED"),
+    "MENU_DOWN_ICON": ("arrow_down", "TEXT"),
+    "MENU_DOWN_DISABLED_ICON": ("arrow_down", "TEXT_DISABLED"),
 }
 
 

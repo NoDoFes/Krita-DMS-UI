@@ -12,7 +12,7 @@
 缩放浮层/数字动画在 ``zoom_animator.py``。
 """
 
-__version__ = "1.14.0"
+__version__ = "1.14.1"
 
 from krita import Extension, Krita
 
@@ -29,6 +29,7 @@ from .hacks import (
     patch_popups,
     patch_preset_views,
     patch_welcome_page,
+    patch_widget_chooser_popups,
     patch_workspace_chooser,
 )
 from .icons import prepare_icons
@@ -123,6 +124,7 @@ class DMSModernUIExtension(Extension):
 
         patches.register("menus", 1, patch_menus)
         patches.register("popups", 1, patch_popups)
+        patches.register("widget_chooser", 1, patch_widget_chooser_popups)
         patches.register("node_tooltips", 1, patch_node_tooltips)
         patches.register("welcome", 1, patch_welcome_page)
         patches.register("presets", 1, patch_preset_views)
@@ -345,6 +347,7 @@ class DMSModernUIExtension(Extension):
         # 「窗口」菜单等构造期创建的菜单可能错过了 Polish，补一遍圆角窗口属性
         self.patches.run("menus", self.app, self.platform)
         self.patches.run("popups", self.app)
+        self.patches.run("widget_chooser", self.app, colors)
 
         for win in Krita.instance().windows():
             # 注册表会逐项兜底；窗口本身可能已经销毁，qwindow() 也要放在
